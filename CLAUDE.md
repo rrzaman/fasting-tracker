@@ -45,7 +45,8 @@ fasting-tracker/
 │       ├── hooks/
 │       │   └── useDashboardData.js  # Fetches health + fasting on mount
 │       ├── lib/
-│       │   └── stats.js             # Welch's t-test + Cohen's d
+│       │   ├── stats.js             # Welch's t-test + Cohen's d
+│       │   └── healthInsights.js    # Weekly aggregation + insight stats for HealthTrends
 │       ├── __tests__/               # vitest suites (run via npm run test:run)
 │       └── components/
 │           ├── FastingCalendar.jsx  # Calendar with Hijri dates + legend
@@ -82,6 +83,7 @@ fasting-tracker/
 ├── deploy-lambda.sh             # Lambda only: ./deploy-lambda.sh [function]
 ├── deploy-frontend.sh           # Frontend only
 ├── update-health.sh             # Guided Apple Health re-ingest + upload
+├── check.sh                     # Runs every CI check locally
 ├── requirements.txt
 ├── SECURITY.md
 └── ROADMAP.md
@@ -166,10 +168,12 @@ Base URL is in `@private/infrastructure.md`. The endpoint contract:
 
 **Testing:**
 
+- Run `./check.sh` before committing — it runs every check below plus lint, build and terraform validate
 - Run `pytest -v` from project root
 - Run `mypy lambda_function/ ingestion/ --ignore-missing-imports --explicit-package-bases`
 - Run `npm run test:run` from `frontend/` for the vitest suites
-- GitHub Actions runs pytest, mypy, and the frontend vitest suites on every push to main
+- GitHub Actions runs pytest, mypy, vitest, eslint, the frontend build, and terraform fmt/validate on every push to main
+- `requirements.txt` is pinned; `deploy-lambda.sh` installs the reminder's pandas/requests/python-dateutil from those pins
 - CI pins Python 3.13 and Node 20; verify locally if your versions differ
 - moto integration tests cover all five Lambda functions
 

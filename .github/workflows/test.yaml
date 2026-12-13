@@ -42,3 +42,32 @@ jobs:
       - name: Run frontend tests
         working-directory: frontend
         run: npm run test:run
+
+      - name: Lint frontend
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.1"
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive terraform/
+
+      # -backend=false: no AWS credentials in CI; this only checks the code is valid.
+      - name: Validate
+        working-directory: terraform/environments/prod
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate

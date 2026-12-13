@@ -73,7 +73,6 @@
 ## Known Limitations
 
 - Aladhan API uses astronomical calculation — may differ from moon-sighting announcements by one day
-- Ramadan notification fires on day 1 rather than the night before
 - Apple Health requires manual export every ~2 weeks
 - DynamoDB not optimal for complex analytical queries (see ADR-012)
 - Weekly aggregation in Health Trends flags weeks containing any fasting day as a fasting week — majority-threshold fix planned
