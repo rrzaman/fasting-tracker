@@ -1,7 +1,7 @@
 # EventBridge daily schedule
 resource "aws_cloudwatch_event_rule" "daily_reminder" {
   name                = "fasting-tracker-daily"
-  description         = "Triggers fasting reminder Lambda daily at 8pm Mountain Time (2am UTC)"
+  description         = "Triggers fasting reminder Lambda daily at 02:00 UTC (8pm MDT / 7pm MST)"
   schedule_expression = "cron(0 2 * * ? *)"
 
   tags = {

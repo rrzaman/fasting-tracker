@@ -45,7 +45,8 @@ fasting-tracker/
 │       ├── hooks/
 │       │   └── useDashboardData.js  # Fetches health + fasting on mount
 │       ├── lib/
-│       │   └── stats.js             # Welch's t-test + Cohen's d
+│       │   ├── stats.js             # Welch's + paired t-tests, Cohen's d
+│       │   └── healthInsights.js    # Neighbour-day comparison, monthly + Ramadan stats (ADR-030)
 │       ├── __tests__/               # vitest suites (run via npm run test:run)
 │       └── components/
 │           ├── FastingCalendar.jsx  # Calendar with Hijri dates + legend
@@ -82,6 +83,7 @@ fasting-tracker/
 ├── deploy-lambda.sh             # Lambda only: ./deploy-lambda.sh [function]
 ├── deploy-frontend.sh           # Frontend only
 ├── update-health.sh             # Guided Apple Health re-ingest + upload
+├── check.sh                     # Runs every CI check locally
 ├── requirements.txt
 ├── SECURITY.md
 └── ROADMAP.md
@@ -158,7 +160,7 @@ Base URL is in `@private/infrastructure.md`. The endpoint contract:
 **Deployment:**
 
 - `./deploy-lambda.sh get-status` to deploy a single function
-- `./deploy-lambda.sh reminder` for the full package (pandas etc.)
+- `./deploy-lambda.sh reminder` for the full package (requests + ingestion modules)
 - `./deploy-frontend.sh` after any React changes
 - `./deploy.sh` for full releases
 - Always run `terraform plan` before `terraform apply`
@@ -166,11 +168,13 @@ Base URL is in `@private/infrastructure.md`. The endpoint contract:
 
 **Testing:**
 
+- Run `./check.sh` before committing — it runs every check below plus lint, build and terraform validate
 - Run `pytest -v` from project root
 - Run `mypy lambda_function/ ingestion/ --ignore-missing-imports --explicit-package-bases`
 - Run `npm run test:run` from `frontend/` for the vitest suites
-- GitHub Actions runs pytest, mypy, and the frontend vitest suites on every push to main
-- CI pins Python 3.13 and Node 20; verify locally if your versions differ
+- GitHub Actions runs pytest, mypy, vitest, eslint, the frontend build, and terraform fmt/validate on every push to main
+- `requirements.txt` is pinned; `deploy-lambda.sh` bundles only `requests` (from those pins) into the reminder; the Lambda code path must stay pandas-free
+- CI pins Python 3.13 and Node 26; verify locally if your versions differ
 - moto integration tests cover all five Lambda functions
 
 ## Fasting Logic

@@ -2,13 +2,23 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import boto3
 
 FASTING_TABLE = os.environ.get("FASTING_TABLE",   "fasting-records")
 OVERRIDES_TABLE = os.environ.get("OVERRIDES_TABLE",  "fasting-overrides")
+HEADERS = {
+    "Content-Type":                "application/json",
+    "Access-Control-Allow-Origin": "*",
+}
+
+
+def get_local_today() -> date:
+    """Today in Mountain Time; Lambda's clock is UTC, a day ahead after 5-6pm."""
+    return datetime.now(ZoneInfo("America/Edmonton")).date()
 
 
 def decimal_to_float(obj: object) -> float:
@@ -28,10 +38,16 @@ def handler(event: dict, context: object) -> dict:
     """
 
     params = event.get("queryStringParameters") or {}
-    days_back = int(params.get("days_back", 365))
-    days_forward = int(params.get("days_forward", 90))
+    try:
+        days_back = int(params.get("days_back", 365))
+        days_forward = int(params.get("days_forward", 90))
+    except ValueError:
+        days_back = -1
+    if not (0 <= days_back <= 3650 and 0 <= days_forward <= 3650):
+        return {"statusCode": 400, "headers": HEADERS,
+                "body": json.dumps({"error": "days_back and days_forward must be integers 0-3650"})}
 
-    today = date.today()
+    today = get_local_today()
     start_date = str(today - timedelta(days=days_back))
     end_date = str(today + timedelta(days=days_forward))
 
@@ -100,10 +116,7 @@ def handler(event: dict, context: object) -> dict:
 
     return {
         "statusCode": 200,
-        "headers": {
-            "Content-Type":                "application/json",
-            "Access-Control-Allow-Origin": "*",
-        },
+        "headers": HEADERS,
         "body": json.dumps({
             "count":      len(result),
             "start_date": start_date,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 import boto3
@@ -30,6 +30,23 @@ def respond(status_code: int, body: dict) -> dict:
         "headers":    cors_headers(),
         "body":       json.dumps(body, default=decimal_to_float),
     }
+
+
+def is_iso_date(value: object) -> bool:
+    """True only for strict YYYY-MM-DD, the key format every table uses."""
+    try:
+        return date.fromisoformat(value).isoformat() == value  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+
+
+def parse_body(event: dict) -> dict | None:
+    """Returns the JSON body as a dict, or None if it is not valid JSON."""
+    try:
+        body = json.loads(event.get("body") or "{}")
+    except json.JSONDecodeError:
+        return None
+    return body if isinstance(body, dict) else None
 
 
 def handler(event: dict, context: object) -> dict:
@@ -61,11 +78,11 @@ def handler(event: dict, context: object) -> dict:
         return respond(200, {"count": len(items), "data": items})
 
     elif method == "POST":
-        body = json.loads(event.get("body") or "{}")
+        body = parse_body(event) or {}
         date_str = body.get("date")
         override_type = body.get("override_type")
 
-        if not date_str or override_type not in ("skipped", "extra"):
+        if not is_iso_date(date_str) or override_type not in ("skipped", "extra"):
             return respond(400, {"error": "date and override_type (skipped|extra) required"})
 
         # Look up what was originally scheduled for this date
@@ -83,11 +100,11 @@ def handler(event: dict, context: object) -> dict:
         return respond(201, {"message": "Override recorded", "item": item})
 
     elif method == "PUT":
-        body = json.loads(event.get("body") or "{}")
+        body = parse_body(event) or {}
         date_str = body.get("date")
         override_type = body.get("override_type")
 
-        if not date_str or override_type not in ("skipped", "extra"):
+        if not is_iso_date(date_str) or override_type not in ("skipped", "extra"):
             return respond(400, {"error": "date and override_type (skipped|extra) required"})
 
         table.update_item(
@@ -104,8 +121,8 @@ def handler(event: dict, context: object) -> dict:
         params = event.get("queryStringParameters") or {}
         date_str = params.get("date")
 
-        if not date_str:
-            return respond(400, {"error": "date query parameter required"})
+        if not is_iso_date(date_str):
+            return respond(400, {"error": "date query parameter (YYYY-MM-DD) required"})
 
         table.delete_item(Key={"date": date_str})
         return respond(200, {"message": f"Override for {date_str} deleted"})

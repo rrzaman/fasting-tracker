@@ -8,7 +8,7 @@ What lives here:
 - A `dynamodb` fixture that yields a moto-backed DynamoDB resource.
 - One factory fixture per DynamoDB table the project uses; each creates
   the table and returns the boto3 Table handle ready to use.
-- Constants for time-frozen tests (`FIXED_TODAY`, `FixedDate`).
+- Constant for time-frozen tests (`FIXED_TODAY`).
 """
 
 from datetime import date
@@ -23,13 +23,6 @@ from moto import mock_aws
 # ---------------------------------------------------------------------------
 
 FIXED_TODAY = date(2026, 5, 1)
-
-
-class FixedDate(date):
-    """Subclass of date with a frozen today() for deterministic range tests."""
-    @classmethod
-    def today(cls):
-        return FIXED_TODAY
 
 
 # ---------------------------------------------------------------------------
@@ -165,13 +158,13 @@ def frozen_today_reminder(monkeypatch):
 
 @pytest.fixture
 def frozen_today_get_fasting_data(monkeypatch):
-    """Pin get_fasting_data.date.today() to FIXED_TODAY (2026-05-01)."""
+    """Pin get_fasting_data.get_local_today() to FIXED_TODAY (2026-05-01)."""
     import lambda_function.get_fasting_data as mod
-    monkeypatch.setattr(mod, "date", FixedDate)
+    monkeypatch.setattr(mod, "get_local_today", lambda: FIXED_TODAY)
 
 
 @pytest.fixture
 def frozen_today_get_health_data(monkeypatch):
-    """Pin get_health_data.date.today() to FIXED_TODAY (2026-05-01)."""
+    """Pin get_health_data.get_local_today() to FIXED_TODAY (2026-05-01)."""
     import lambda_function.get_health_data as mod
-    monkeypatch.setattr(mod, "date", FixedDate)
+    monkeypatch.setattr(mod, "get_local_today", lambda: FIXED_TODAY)

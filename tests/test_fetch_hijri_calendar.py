@@ -4,7 +4,6 @@ from datetime import date
 from random import randint
 from unittest.mock import MagicMock, patch
 
-import pandas as pd
 import pytest
 
 from ingestion.fetch_hijri_calendar import (
@@ -40,7 +39,7 @@ class TestFetchHijriMonth:
 
 
 class TestBuildFastingCalendar:
-    """build_fasting_calendar — constructs DataFrame from mocked API data."""
+    """build_fasting_calendar — builds a sorted list of day records from mocked API data."""
 
     @patch("ingestion.fetch_hijri_calendar.fetch_hijri_month")
     def test_returns_dataframe(self, mock_fetch):
@@ -69,14 +68,14 @@ class TestBuildFastingCalendar:
 
         result = build_fasting_calendar(date(2026, 4, 1), date(2026, 4, 2))
 
-        assert isinstance(result, pd.DataFrame)
+        assert isinstance(result, list)
         assert len(result) == 2
-        assert list(result.columns) == [
+        assert list(result[0].keys()) == [
             "date", "hijri_month", "hijri_day", "fast_type",
             "is_fasting", "celebration_type",
         ]
-        assert result.iloc[0]["date"] == "2026-04-01"
-        assert result.iloc[1]["date"] == "2026-04-02"
+        assert result[0]["date"] == "2026-04-01"
+        assert result[1]["date"] == "2026-04-02"
 
     @patch("ingestion.fetch_hijri_calendar.fetch_hijri_month")
     def test_skips_days_outside_range(self, mock_fetch):
@@ -106,7 +105,7 @@ class TestBuildFastingCalendar:
         result = build_fasting_calendar(date(2026, 4, 1), date(2026, 4, 1))
 
         assert len(result) == 1
-        assert result.iloc[0]["date"] == "2026-04-01"
+        assert result[0]["date"] == "2026-04-01"
 
     @patch("ingestion.fetch_hijri_calendar.fetch_hijri_month")
     def test_fetches_multiple_months(self, mock_fetch):
@@ -140,7 +139,7 @@ class TestBuildFastingCalendar:
         result = build_fasting_calendar(date(2026, 4, 30), date(2026, 5, 1))
 
         assert len(result) == 2
-        assert set(result["date"].tolist()) == {"2026-04-30", "2026-05-01"}
+        assert set([r["date"] for r in result]) == {"2026-04-30", "2026-05-01"}
 
     @patch("ingestion.fetch_hijri_calendar.fetch_hijri_month")
     def test_result_sorted_by_date(self, mock_fetch):
@@ -169,7 +168,7 @@ class TestBuildFastingCalendar:
 
         result = build_fasting_calendar(date(2026, 4, 1), date(2026, 4, 2))
 
-        dates = result["date"].tolist()
+        dates = [r["date"] for r in result]
         assert dates == sorted(dates)
 
     @patch("ingestion.fetch_hijri_calendar.fetch_hijri_month")
@@ -200,9 +199,9 @@ class TestBuildFastingCalendar:
         result = build_fasting_calendar(date(2026, 9, 1), date(2026, 9, 2))
 
         assert len(result) == 2
-        assert result.iloc[0]["fast_type"] == "ramadan"
-        assert result.iloc[1]["fast_type"] == "ramadan"
-        assert result.iloc[1]["is_fasting"] == True
+        assert result[0]["fast_type"] == "ramadan"
+        assert result[1]["fast_type"] == "ramadan"
+        assert result[1]["is_fasting"] == True
 
     @patch("ingestion.fetch_hijri_calendar.fetch_hijri_month")
     def test_classifies_prohibited_days(self, mock_fetch):
@@ -222,9 +221,9 @@ class TestBuildFastingCalendar:
         result = build_fasting_calendar(date(2026, 3, 20), date(2026, 3, 20))
 
         assert len(result) == 1
-        assert result.iloc[0]["fast_type"] == "prohibited"
-        assert result.iloc[0]["is_fasting"] == False
-        assert result.iloc[0]["celebration_type"] == "eid_al_fitr"
+        assert result[0]["fast_type"] == "prohibited"
+        assert result[0]["is_fasting"] == False
+        assert result[0]["celebration_type"] == "eid_al_fitr"
 
     @patch("ingestion.fetch_hijri_calendar.fetch_hijri_month")
     def test_classifies_weekly_sunnah(self, mock_fetch):
@@ -245,8 +244,8 @@ class TestBuildFastingCalendar:
         result = build_fasting_calendar(date(2026, 4, 6), date(2026, 4, 6))
 
         assert len(result) == 1
-        assert result.iloc[0]["fast_type"] == "weekly_sunnah"
-        assert result.iloc[0]["is_fasting"] == True
+        assert result[0]["fast_type"] == "weekly_sunnah"
+        assert result[0]["is_fasting"] == True
 
     @patch("ingestion.fetch_hijri_calendar.fetch_hijri_month")
     def test_handles_year_boundary(self, mock_fetch):
@@ -281,7 +280,7 @@ class TestBuildFastingCalendar:
         result = build_fasting_calendar(date(2026, 12, 31), date(2027, 1, 1))
 
         assert len(result) == 2
-        dates = result["date"].tolist()
+        dates = [r["date"] for r in result]
         assert "2026-12-31" in dates
         assert "2027-01-01" in dates
 
@@ -303,7 +302,7 @@ class TestBuildFastingCalendar:
         result = build_fasting_calendar(date(2026, 4, 15), date(2026, 4, 15))
 
         assert len(result) == 1
-        assert result.iloc[0]["date"] == "2026-04-15"
+        assert result[0]["date"] == "2026-04-15"
 
     @patch("ingestion.fetch_hijri_calendar.fetch_hijri_month")
     def test_empty_result_when_no_days_match(self, mock_fetch):
@@ -323,7 +322,7 @@ class TestBuildFastingCalendar:
         result = build_fasting_calendar(date(2026, 4, 1), date(2026, 4, 5))
 
         assert len(result) == 0
-        assert isinstance(result, pd.DataFrame)
+        assert isinstance(result, list)
 
 
 class TestClassifyDayEdgeCases:

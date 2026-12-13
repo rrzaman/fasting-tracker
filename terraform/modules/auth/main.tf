@@ -13,6 +13,13 @@ resource "aws_cognito_user_pool" "main" {
 
   auto_verified_attributes = ["email"]
 
+  # Matches the live pool (checked 2026-12-13): no self sign-up. Written down so
+  # a rebuild from code can't silently open sign-up, which would hand any
+  # stranger a token the API accepts.
+  admin_create_user_config {
+    allow_admin_create_user_only = true
+  }
+
   tags = {
     Project = var.project_name
   }

@@ -2,22 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import LoadingSkeleton from './LoadingSkeleton'
 import {
     Bar,
+    BarChart,
     CartesianGrid,
     Cell,
-    ComposedChart, Line,
+    ComposedChart, ErrorBar, Line,
     ReferenceLine,
     ResponsiveContainer,
     Tooltip,
     XAxis, YAxis
 } from 'recharts'
 import { FAST_COLORS, FAST_LABELS } from '../constants'
-import {
-    mean,
-    cohensD,
-    effectSizeLabel,
-    welchTTest,
-    partialCorrelation,
-} from '../lib/stats'
+import { computeInsights, aggregateByWeek, ramadanComparisons, NEIGHBOUR_DAYS } from '../lib/healthInsights'
 
 // Chart configs 
 const METRICS = [
@@ -51,56 +46,6 @@ const METRICS = [
     },
 ]
 
-function computeInsights(fastingRows, nonFastingRows, processedData, metricKey) {
-    if (fastingRows.length < 3 || nonFastingRows.length < 3) return null
-
-    const fastingVals = fastingRows.map(d => d[metricKey])
-    const nonFastingVals = nonFastingRows.map(d => d[metricKey])
-
-    const fastMean = mean(fastingVals)
-    const nonFastMean = mean(nonFastingVals)
-    const diff = fastMean - nonFastMean
-    const pctDiff = ((diff / nonFastMean) * 100).toFixed(1)
-
-    // Welch's t-test (unequal variances, Satterthwaite df) + Cohen's d effect size.
-    const { t, df, p } = welchTTest(fastingVals, nonFastingVals)
-    const significant = p < 0.05
-    const d = cohensD(fastingVals, nonFastingVals)
-    const dLabel = effectSizeLabel(d)
-
-    // Linear regression slope over time
-    const allRows = [...processedData].filter(d => d[metricKey] != null)
-    const n = allRows.length
-    if (n < 5) return { diff, pctDiff, significant, p, t, df, d, dLabel, slope: null }
-
-    const xs = allRows.map((_, i) => i)
-    const ys = allRows.map(d => d[metricKey])
-    const xMean = mean(xs)
-    const yMean = mean(ys)
-    const slope = xs.reduce((s, x, i) => s + (x - xMean) * (ys[i] - yMean), 0) /
-        xs.reduce((s, x) => s + (x - xMean) ** 2, 0)
-
-    // Consistency — % of fasting days below non-fasting avg (for HR, lower is better)
-    const isLowerBetter = metricKey === 'resting_heart_rate'
-    const improvedCount = fastingVals.filter(v =>
-        isLowerBetter ? v < nonFastMean : v > nonFastMean
-    ).length
-    const consistency = Math.round((improvedCount / fastingVals.length) * 100)
-
-    // Only for resting_heart_rate: partial correlation controlling for sleep
-    let partialCorr = null
-    if (metricKey === 'resting_heart_rate') {
-        const usable = processedData.filter(d =>
-            d['resting_heart_rate'] != null && d['sleep'] != null
-        )
-        const allHR = usable.map(d => d['resting_heart_rate'])
-        const allSlp = usable.map(d => d['sleep'])
-        const allFasting = usable.map(d => d.is_fasting ? 1 : 0)
-        partialCorr = partialCorrelation(allFasting, allHR, allSlp)
-    }
-
-    return { diff, pctDiff, significant, p, t, df, d, dLabel, slope, consistency, partialCorr }
-}
 
 // Custom tooltip 
 function CustomTooltip({ active, payload, label, unit, isFasting, isAggregated, fastingDaysCount, tooltipDate, fastType, fastTypes }) {
@@ -139,77 +84,12 @@ function CustomTooltip({ active, payload, label, unit, isFasting, isAggregated, 
     )
 }
 
-function aggregateByWeek(data) {
-    const weeks = {}
 
-    data.forEach(row => {
-        const [y, m, dayOfMonth] = row.date.split('-')
-        const d = new Date(parseInt(y), parseInt(m) - 1, parseInt(dayOfMonth))
-        const day = d.getDay()
-        const monday = new Date(d)
-        monday.setDate(d.getDate() - (day === 0 ? 6 : day - 1))
-
-        const yyyy = monday.getFullYear()
-        const mm = String(monday.getMonth() + 1).padStart(2, '0')
-        const dd = String(monday.getDate()).padStart(2, '0')
-        const weekKey = `${yyyy}-${mm}-${dd}`
-
-        if (!weeks[weekKey]) {
-            const endOfWeek = new Date(monday)
-            endOfWeek.setDate(monday.getDate() + 6)
-            const startStr = monday.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })
-            const endStr = endOfWeek.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })
-
-            weeks[weekKey] = {
-                date: weekKey,
-                displayDate: startStr,
-                tooltipDate: `${startStr} - ${endStr}`,
-                is_fasting: false,
-                is_aggregated: true,
-                fasting_days_count: 0,
-                fast_types: {},
-                _counts: {},
-                _sums: {},
-            }
-        }
-
-        if (row.is_fasting) {
-            weeks[weekKey].is_fasting = true
-            weeks[weekKey].fasting_days_count += 1
-            if (row.fast_type) {
-                weeks[weekKey].fast_types[row.fast_type] = (weeks[weekKey].fast_types[row.fast_type] || 0) + 1
-            }
-        }
-
-        // Sum numeric metrics
-        ;['steps', 'active_calories', 'sleep', 'resting_heart_rate'].forEach(m => {
-            if (row[m] != null) {
-                weeks[weekKey]._sums[m] = (weeks[weekKey]._sums[m] || 0) + row[m]
-                weeks[weekKey]._counts[m] = (weeks[weekKey]._counts[m] || 0) + 1
-            }
-        })
-    })
-
-    return Object.values(weeks)
-        .map(week => {
-            const result = { ...week }
-                ;['steps', 'active_calories', 'sleep', 'resting_heart_rate'].forEach(m => {
-                    if (week._counts[m]) {
-                        result[m] = parseFloat((week._sums[m] / week._counts[m]).toFixed(1))
-                    }
-                })
-            delete result._sums
-            delete result._counts
-            return result
-        })
-        .sort((a, b) => a.date.localeCompare(b.date))
-}
-
-function InsightsPanel({ insights, metric, fastingCount, nonFastingCount }) {
+function InsightsPanel({ insights, ramadan, metric }) {
     const [expanded, setExpanded] = useState(true)
-    if (!insights) return null
+    if (!insights && !ramadan.length) return null
 
-    const { diff, pctDiff, significant, p, d, dLabel, slope, consistency } = insights
+    const { diff, pctDiff, significant, p, d, dLabel, slope, consistency, n, monthly } = insights ?? {}
     const isLowerBetter = metric.key === 'resting_heart_rate'
     const direction = diff < 0 ? 'lower' : 'higher'
     const isGood = isLowerBetter ? diff < 0 : diff > 0
@@ -254,7 +134,7 @@ function InsightsPanel({ insights, metric, fastingCount, nonFastingCount }) {
                     width: '100%',
                 }}
             >
-                <span>✦ Insights ({fastingCount} fasting days vs {nonFastingCount} non-fasting)</span>
+                <span>✦ Insights ({insights ? `${n} fasts vs non-fasting days within ${NEIGHBOUR_DAYS} days` : 'Ramadan'})</span>
                 <span style={{ opacity: 0.5 }}>{expanded ? '▲' : '▼'}</span>
             </button>
 
@@ -266,13 +146,13 @@ function InsightsPanel({ insights, metric, fastingCount, nonFastingCount }) {
                     gap: '0.75rem',
                     padding: '0.75rem 1rem',
                 }}>
-                    {/* Fasting difference */}
-                    <div style={chipStyle}>
+                    {/* Fasting difference vs each fast's own nearby days */}
+                    {insights && <div style={chipStyle}>
                         <span style={{ color: diffColor, fontWeight: 500 }}>
                             {Math.abs(diff).toFixed(1)} {metric.unit} {direction}
                         </span>
                         <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>
-                            {' '}on fasting days ({pctDiff > 0 ? '+' : ''}{pctDiff}%)
+                            {' '}on fasting days than nearby days ({pctDiff > 0 ? '+' : ''}{pctDiff}%)
                         </span>
                         <span style={{
                             ...pillStyle,
@@ -298,16 +178,16 @@ function InsightsPanel({ insights, metric, fastingCount, nonFastingCount }) {
                                 d = {Math.abs(d).toFixed(2)} {dLabel}
                             </span>
                         )}
-                    </div>
+                    </div>}
 
                     {/* Consistency */}
-                    {consistency != null && (
+                    {insights && consistency != null && (
                         <div style={chipStyle}>
                             <span style={{ color: consistency >= 60 ? goodColor : neutralColor, fontWeight: 500 }}>
                                 {consistency}%
                             </span>
                             <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>
-                                {' '}of fasting days {isLowerBetter ? 'below' : 'above'} non-fasting avg
+                                {' '}of fasts {isLowerBetter ? 'below' : 'above'} their nearby days
                             </span>
                         </div>
                     )}
@@ -321,21 +201,78 @@ function InsightsPanel({ insights, metric, fastingCount, nonFastingCount }) {
                         </div>
                     )}
 
-                    {insights.partialCorr != null && metric.key === 'resting_heart_rate' && (
-                        <div style={chipStyle}>
-                            <span style={{
-                                color: insights.partialCorr < -0.1 ? goodColor : neutralColor,
-                                fontWeight: 500
-                            }}>
-                                r = {insights.partialCorr.toFixed(2)}
-                            </span>
-                            <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>
-                                {' '}partial r (sleep-adjusted)
-                            </span>
-                        </div>
-                    )}
+                    {/* Ramadan: whole month vs the 30 days either side */}
+                    {ramadan.map(r => {
+                        const good = isLowerBetter ? r.diff < 0 : r.diff > 0
+                        return (
+                            <div key={r.year} style={chipStyle}>
+                                <span style={{ color: Math.abs(r.diff) < 0.5 ? neutralColor : good ? goodColor : badColor, fontWeight: 500 }}>
+                                    Ramadan {r.year}: {Math.abs(r.diff).toFixed(1)} {metric.unit} {r.diff < 0 ? 'lower' : 'higher'}
+                                </span>
+                                <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>
+                                    {' '}than the 30 days around it
+                                </span>
+                                <span style={{ ...pillStyle, color: 'var(--text-muted)', borderColor: 'var(--border)' }}>
+                                    {r.p < 0.001 ? 'p < 0.001' : `p = ${r.p.toFixed(3)}`}
+                                </span>
+                            </div>
+                        )
+                    })}
                 </div>
             )}
+
+            {expanded && monthly?.length >= 2 && (
+                <MonthlyDiffChart monthly={monthly} metric={metric} isLowerBetter={isLowerBetter} />
+            )}
+        </div>
+    )
+}
+
+// One bar per month: how far that month's fasts sat from their nearby days.
+// Bars staying on one side of zero month after month suggest a real effect.
+function MonthlyDiffChart({ monthly, metric, isLowerBetter }) {
+    const data = monthly.map(m => ({
+        ...m,
+        label: new Date(`${m.month}-15`).toLocaleDateString('en-CA', { month: 'short', year: '2-digit' }),
+    }))
+    return (
+        <div style={{ borderTop: '1px solid var(--border)', padding: '0.75rem 1rem 0.5rem' }}>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.7rem', marginBottom: '0.5rem' }}>
+                Month by month: fasting days minus nearby days ({metric.unit})
+            </p>
+            <ResponsiveContainer width="100%" height={140}>
+                <BarChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fill: 'var(--text-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
+                    {/* Symmetric around 0, so bars read up = higher, down = lower */}
+                    <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 10 }} axisLine={false} tickLine={false} width={35}
+                        domain={([lo, hi]) => { const m = Math.max(Math.abs(lo), Math.abs(hi), 0.5); return [-m, m] }}
+                        tickFormatter={v => +v.toFixed(1)} />
+                    <ReferenceLine y={0} stroke="var(--border)" />
+                    <Tooltip
+                        cursor={{ fill: 'rgba(255,255,255,0.03)' }}
+                        content={({ active, payload }) => active && payload?.length ? (
+                            <div style={{ background: '#0e1a12', border: '1px solid var(--border)', borderRadius: '8px', padding: '0.5rem 0.75rem', fontSize: '0.75rem' }}>
+                                <p style={{ color: 'var(--text-secondary)' }}>{payload[0].payload.label}</p>
+                                <p style={{ color: 'var(--text-primary)' }}>
+                                    {payload[0].payload.mean > 0 ? '+' : ''}{payload[0].payload.mean.toFixed(1)} {metric.unit} · {payload[0].payload.n} fasts
+                                </p>
+                            </div>
+                        ) : null}
+                    />
+                    <Bar dataKey="mean" radius={[3, 3, 0, 0]}>
+                        {data.map(m => (
+                            <Cell key={m.month}
+                                fill={(isLowerBetter ? m.mean < 0 : m.mean > 0) ? 'var(--emerald-light)' : '#f87171'}
+                                opacity={0.7} />
+                        ))}
+                        <ErrorBar dataKey="se" stroke="var(--text-secondary)" width={4} />
+                    </Bar>
+                </BarChart>
+            </ResponsiveContainer>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.65rem', textAlign: 'center', marginTop: '0.25rem' }}>
+                Whiskers: ±1 standard error · Ramadan shown separately above
+            </p>
         </div>
     )
 }
@@ -370,7 +307,7 @@ function CountUp({ value }) {
     useEffect(() => {
         cancelAnimationFrame(raf.current)
         const target = parseFloat(value)
-        if (isNaN(target)) { setDisplay(value); return }
+        if (isNaN(target)) return  // non-numbers like '—' render as-is below
 
         const from = fromRef.current
         const decimals = String(value).includes('.') ? String(value).split('.')[1].length : 0
@@ -392,7 +329,7 @@ function CountUp({ value }) {
         return () => cancelAnimationFrame(raf.current)
     }, [value])
 
-    return display
+    return isNaN(parseFloat(value)) ? value : display
 }
 
 // Main component
@@ -401,35 +338,14 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
     const [dateRange, setDateRange] = useState(90)
     const [aggregated, setAggregated] = useState(true)
 
-    const processedData = useMemo(() => {
-        if (!rawHealthData.length) return []
-
+    // Every day with health data, merged with the fasting calendar.
+    const allRows = useMemo(() => {
         const byDate = {}
         rawHealthData.forEach(({ date, metric, value }) => {
             if (!byDate[date]) byDate[date] = { date }
             byDate[date][metric] = value
         })
-
-        let startDate, endDate;
-        if (focusDate) {
-            const [y, m, d] = focusDate.split('-');
-            const fd = new Date(parseInt(y), parseInt(m) - 1, parseInt(d));
-            startDate = new Date(fd);
-            startDate.setDate(startDate.getDate() - 15);
-            endDate = new Date(fd);
-            endDate.setDate(endDate.getDate() + 15);
-        } else {
-            endDate = new Date();
-            startDate = new Date();
-            startDate.setDate(startDate.getDate() - dateRange);
-        }
-
         return Object.values(byDate)
-            .filter(row => {
-                const [y, m, d] = row.date.split('-')
-                const rowDate = new Date(parseInt(y), parseInt(m) - 1, parseInt(d))
-                return rowDate >= startDate && rowDate <= endDate
-            })
             .sort((a, b) => a.date.localeCompare(b.date))
             .map(row => {
                 const [y, m, dayOfMonth] = row.date.split('-')
@@ -444,7 +360,34 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
                     }),
                 }
             })
-    }, [rawHealthData, fastingData, dateRange, focusDate])
+    }, [rawHealthData, fastingData])
+
+    // The selected window of allRows.
+    const processedData = useMemo(() => {
+        if (!allRows.length) return []
+
+        let startDate, endDate;
+        if (focusDate) {
+            const [y, m, d] = focusDate.split('-');
+            const fd = new Date(parseInt(y), parseInt(m) - 1, parseInt(d));
+            startDate = new Date(fd);
+            startDate.setDate(startDate.getDate() - 15);
+            endDate = new Date(fd);
+            endDate.setDate(endDate.getDate() + 15);
+        } else {
+            // Count back from the newest data, not today, so stale data still shows.
+            const [y, m, d] = allRows.at(-1).date.split('-');
+            endDate = new Date(parseInt(y), parseInt(m) - 1, parseInt(d));
+            startDate = new Date(endDate);
+            startDate.setDate(startDate.getDate() - dateRange);
+        }
+
+        return allRows.filter(row => {
+            const [y, m, d] = row.date.split('-')
+            const rowDate = new Date(parseInt(y), parseInt(m) - 1, parseInt(d))
+            return rowDate >= startDate && rowDate <= endDate
+        })
+    }, [allRows, dateRange, focusDate])
 
     const chartData = useMemo(() => {
         return (!focusDate && dateRange >= 180 && aggregated)
@@ -465,10 +408,9 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
         ? (arr.reduce((s, d) => s + d[activeMetric], 0) / arr.length).toFixed(1)
         : '—'
 
-    const insights = useMemo(() =>
-        computeInsights(fastingRows, nonFastingRows, processedData, activeMetric),
-        [fastingRows, nonFastingRows, processedData, activeMetric]
-    )
+    // Cheap (one pass over the days); the React Compiler memoizes it.
+    const insights = computeInsights(allRows, processedData, activeMetric)
+    const ramadan = ramadanComparisons(allRows, activeMetric)
 
     const fastingAvg = avg(fastingRows)
     const nonFastingAvg = avg(nonFastingRows)
@@ -535,12 +477,7 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
                 </div>
             </div>
 
-            <InsightsPanel
-                insights={insights}
-                metric={metric}
-                fastingCount={fastingRows.length}
-                nonFastingCount={nonFastingRows.length}
-            />
+            <InsightsPanel insights={insights} ramadan={ramadan} metric={metric} />
 
             <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', justifyContent: 'flex-end', alignItems: 'center' }}>
                 {focusDate && (

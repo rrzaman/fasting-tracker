@@ -14,17 +14,18 @@ build_and_deploy() {
     mkdir lambda_package
 
     if [ "$full" = "true" ]; then
-        pip install --platform manylinux2014_x86_64 \
+        # Only requests is bundled (boto3 comes with the runtime). Linux wheels,
+        # version from requirements.txt, and no fallback: a plain `pip install`
+        # on Windows would bundle Windows builds Lambda can't load.
+        pip install --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 \
             --implementation cp --python-version 3.13 \
-            --only-binary=:all: --target lambda_package/ \
-            requests pandas --upgrade --quiet 2>/dev/null || \
-        pip install --target lambda_package/ requests pandas --upgrade --quiet
+            --only-binary=:all: --target lambda_package/ --quiet \
+            $(grep -E '^requests==' requirements.txt)
 
         cp lambda_function/reminder_function.py lambda_package/
         mkdir lambda_package/ingestion
         cp ingestion/fetch_hijri_calendar.py lambda_package/ingestion/
         cp ingestion/upload_to_aws.py lambda_package/ingestion/
-        cp ingestion/parse_health_export.py lambda_package/ingestion/
         touch lambda_package/ingestion/__init__.py
     else
         cp "$source" lambda_package/lambda_function.py

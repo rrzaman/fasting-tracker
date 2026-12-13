@@ -730,6 +730,22 @@ class TestSendSms:
 # get_latest_date — scans a DynamoDB table and returns the most recent date.
 # ===========================================================================
 
+class TestSendSmsFailure:
+    """One failed number must not stop the rest or crash the run."""
+
+    @patch("lambda_function.reminder_function.boto3.client")
+    def test_continues_after_a_failed_number(self, mock_client, capsys):
+        sns = MagicMock()
+        sns.publish.side_effect = [Exception("opted out"), None]
+        mock_client.return_value = sns
+        from lambda_function.reminder_function import send_sms
+
+        send_sms("Hello", ["+15550001111", "+15550002222"])  # must not raise
+
+        assert sns.publish.call_count == 2
+        assert "ERROR: SMS to +15550001111 failed" in capsys.readouterr().out
+
+
 class TestGetLatestDate:
     """get_latest_date — scans a DynamoDB table and returns the most recent date."""
 
@@ -814,20 +830,20 @@ class TestCheckCalendarHorizon:
             "ingestion.fetch_hijri_calendar": MagicMock(),
             "ingestion.upload_to_aws": MagicMock(),
         }):
-            mock_build = MagicMock(return_value="mock_df")
+            mock_build = MagicMock(return_value="mock_items")
             mock_upload = MagicMock()
 
             import sys
             sys.modules["ingestion.fetch_hijri_calendar"] = MagicMock()
             sys.modules["ingestion.fetch_hijri_calendar"].build_fasting_calendar = mock_build
             sys.modules["ingestion.upload_to_aws"] = MagicMock()
-            sys.modules["ingestion.upload_to_aws"].upload_df_to_dynamodb = mock_upload
+            sys.modules["ingestion.upload_to_aws"].upload_items_to_dynamodb = mock_upload
 
             from lambda_function.reminder_function import check_calendar_horizon
             check_calendar_horizon()
 
             mock_build.assert_called_once()
-            mock_upload.assert_called_once_with("mock_df", "fasting-records")
+            mock_upload.assert_called_once_with("mock_items", "fasting-records")
 
     @patch("lambda_function.reminder_function.get_latest_date")
     @patch("lambda_function.reminder_function.get_local_today")
@@ -836,7 +852,7 @@ class TestCheckCalendarHorizon:
         mock_latest.return_value = date(2026, 8, 1)  # 92 days ahead, > 60
 
         with patch("ingestion.fetch_hijri_calendar.build_fasting_calendar") as mock_build:
-            with patch("ingestion.upload_to_aws.upload_df_to_dynamodb") as mock_upload:
+            with patch("ingestion.upload_to_aws.upload_items_to_dynamodb") as mock_upload:
                 from lambda_function.reminder_function import check_calendar_horizon
                 check_calendar_horizon()
 
@@ -848,7 +864,7 @@ class TestCheckCalendarHorizon:
         mock_latest.return_value = None
 
         with patch("ingestion.fetch_hijri_calendar.build_fasting_calendar") as mock_build:
-            with patch("ingestion.upload_to_aws.upload_df_to_dynamodb") as mock_upload:
+            with patch("ingestion.upload_to_aws.upload_items_to_dynamodb") as mock_upload:
                 from lambda_function.reminder_function import check_calendar_horizon
                 check_calendar_horizon()
 

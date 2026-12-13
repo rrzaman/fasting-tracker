@@ -18,4 +18,9 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  {
+    // vitest config sets globals: true, so describe/it/expect/vi need no import.
+    files: ['src/__tests__/**', 'src/setupTests.js'],
+    languageOptions: { globals: { ...globals.vitest, ...globals.node } },
+  },
 ])

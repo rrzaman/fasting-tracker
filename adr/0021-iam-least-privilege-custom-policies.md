@@ -18,3 +18,7 @@ Replace broad managed policies with inline custom policies scoped to specific ta
 
 - More controlled permissions, preventing potential data breaches for other resources.
 - Compartmentalizes permission to focus solely on this project.
+
+## Amendment (2026-12-13)
+
+The role also carried `CloudWatchLogsReadOnlyAccess`, which let every Lambda read every log group in the account. It is replaced with an inline policy allowing only `logs:DescribeLogStreams` and `logs:GetLogEvents` on the reminder's log group, which is all `get_system_status` needs. Checked with the IAM policy simulator.

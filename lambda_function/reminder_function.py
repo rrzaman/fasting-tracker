@@ -12,7 +12,8 @@ import boto3
 
 FASTING_TABLE = os.environ.get("FASTING_TABLE",   "fasting-records")
 HEALTH_TABLE = os.environ.get("HEALTH_TABLE",     "health-snapshots")
-OVERRIDES_TABLE = os.environ.get("OVERRIDES_TABLE",  "fasting-overrides")
+# Overrides are deliberately not read here: they record what Rayyan personally
+# did and only affect his dashboard. Family reminders always follow the schedule.
 REMINDER_LOG_TABLE = os.environ.get("REMINDER_LOG_TABLE", "reminder-log")
 DAYS_AHEAD = 1
 
@@ -260,7 +261,11 @@ def send_sms(message: str, phone_numbers: list[str]) -> None:
     sns = boto3.client("sns")
 
     for number in phone_numbers:
-        if number:
+        if not number:
+            continue
+        # Catch per number: raising here would skip the reminder log, and
+        # Lambda's automatic retry would re-text everyone already reached.
+        try:
             sns.publish(
                 PhoneNumber=number,
                 Message=message,
@@ -272,6 +277,8 @@ def send_sms(message: str, phone_numbers: list[str]) -> None:
                 },
             )
             print(f"SMS sent to {number}")
+        except Exception as e:
+            print(f"ERROR: SMS to {number} failed: {e}")
 
 
 def get_latest_date(table_name: str) -> date | None:
@@ -356,10 +363,9 @@ def check_calendar_horizon() -> None:
         print(f"Extending calendar from {new_start} to {new_end}...")
 
         from ingestion.fetch_hijri_calendar import build_fasting_calendar
-        from ingestion.upload_to_aws import upload_df_to_dynamodb
+        from ingestion.upload_to_aws import upload_items_to_dynamodb
 
-        df = build_fasting_calendar(new_start, new_end)
-        upload_df_to_dynamodb(df, FASTING_TABLE)
+        upload_items_to_dynamodb(build_fasting_calendar(new_start, new_end), FASTING_TABLE)
         print(f"Calendar extended to {new_end}")
 
 

@@ -2,12 +2,22 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import boto3
 
 HEALTH_TABLE = os.environ.get("HEALTH_TABLE", "health-snapshots")
+HEADERS = {
+    "Content-Type":                "application/json",
+    "Access-Control-Allow-Origin": "*",  # CORS — required for React
+}
+
+
+def get_local_today() -> date:
+    """Today in Mountain Time; Lambda's clock is UTC, a day ahead after 5-6pm."""
+    return datetime.now(ZoneInfo("America/Edmonton")).date()
 
 
 def decimal_to_float(obj: object) -> float:
@@ -19,7 +29,7 @@ def decimal_to_float(obj: object) -> float:
 
 def get_date_range(days: int) -> tuple[str, str]:
     """Returns start and end date strings for a given number of days back."""
-    end = date.today()
+    end = get_local_today()
     start = end - timedelta(days=days)
     return str(start), str(end)
 
@@ -35,7 +45,13 @@ def handler(event: dict, context: object) -> dict:
 
     # Parse query parameters
     params = event.get("queryStringParameters") or {}
-    days = int(params.get("days", 90))
+    try:
+        days = int(params.get("days", 90))
+    except ValueError:
+        days = -1
+    if not 0 <= days <= 3650:
+        return {"statusCode": 400, "headers": HEADERS,
+                "body": json.dumps({"error": "days must be an integer 0-3650"})}
     metric = params.get("metric")
 
     start_date, end_date = get_date_range(days)
@@ -78,10 +94,7 @@ def handler(event: dict, context: object) -> dict:
 
     return {
         "statusCode": 200,
-        "headers": {
-            "Content-Type":                "application/json",
-            "Access-Control-Allow-Origin": "*",  # CORS — required for React
-        },
+        "headers": HEADERS,
         "body": json.dumps({
             "count": len(items),
             "start_date": start_date,

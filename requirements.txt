@@ -1,16 +1,18 @@
+# Pinned so CI, local runs and Lambda deploys all use the same tested versions.
+# To upgrade: bump a version here, run pytest + mypy, then deploy.
+
 # Runtime
-boto3
-pandas
-requests
-xmltodict
+boto3==1.43.96
+pandas==3.0.5
+requests==2.34.2
 
 # Testing
-moto[dynamodb]
-pytest
+moto[dynamodb]==5.2.3
+pytest==9.1.1
 
 # Type checking
-mypy
-types-requests
+mypy==2.3.1
+types-requests==2.33.0.20260906
 
 # Dev tools
-isort
+isort==9.0.1

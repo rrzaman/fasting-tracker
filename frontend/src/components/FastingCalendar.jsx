@@ -91,7 +91,6 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
   const [hijriHeader, setHijriHeader] = useState('')
   const [isLoadingHijri, setIsLoadingHijri] = useState(false)
   const [tooltipType, setTooltipType] = useState(null)
-  const [tooltipDate, setTooltipDate] = useState(null)
   const [tooltipCelebration, setTooltipCelebration] = useState(null)
 
   const firstDay = new Date(year, month, 1).getDay()
@@ -308,12 +307,10 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
                     }}
                     onMouseEnter={() => {
                       setTooltipType(record?.fast_type || 'skipped')
-                      setTooltipDate(dateStr)
                       setTooltipCelebration(record?.celebration_type || null)
                     }}
                     onMouseLeave={() => {
                       setTooltipType(null)
-                      setTooltipDate(null)
                       setTooltipCelebration(null)
                     }}
                   >

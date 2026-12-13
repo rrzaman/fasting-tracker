@@ -4,7 +4,6 @@ import os
 from datetime import date
 from typing import TypedDict
 
-import pandas as pd
 import requests
 
 # API endpoint for fetching Hijri calendar data
@@ -101,7 +100,7 @@ def classify_day(gregorian_date: str, hijri_month: int, hijri_day: int, weekday:
     return False, None, None
 
 
-def build_fasting_calendar(start_date: date, end_date: date) -> pd.DataFrame:
+def build_fasting_calendar(start_date: date, end_date: date) -> list[dict]:
     """
     Builds a complete fasting fasting calendar between two specified dates.
 
@@ -110,7 +109,7 @@ def build_fasting_calendar(start_date: date, end_date: date) -> pd.DataFrame:
         end_date: date object representing the last day to include.
 
     Returns:
-        pandas.DataFrame: DataFrame containing one row per date with these columns:
+        One dict per date, sorted by date, with these keys:
             - date
             - hijri_month
             - hijri_day
@@ -168,25 +167,23 @@ def build_fasting_calendar(start_date: date, end_date: date) -> pd.DataFrame:
                 "celebration_type": celebration,
             })
 
-    df = pd.DataFrame(records)
-    if not df.empty:
-        df = df.sort_values("date").reset_index(drop=True)
-    else:
-        df = pd.DataFrame(columns=["date", "hijri_month", "hijri_day",
-                                    "fast_type", "is_fasting", "celebration_type"])
-    return df
+    # Plain dicts, not a DataFrame: the reminder Lambda runs this and pandas
+    # would add ~100 MB to its package.
+    return sorted(records, key=lambda r: r["date"])
 
 
 if __name__ == "__main__":  # pragma: no cover
 
     from datetime import date, timedelta
 
+    import pandas as pd
+
     start = date(2025, 6, 1)  # Close to first day of Apple Health tracking
     # Sixty days of future records to allow for fasting calendar
     end = date.today() + timedelta(days=60)
 
     print(f"Building fasting calendar from {start} to {end}")
-    df = build_fasting_calendar(start, end)
+    df = pd.DataFrame(build_fasting_calendar(start, end))
 
     print(f"\nTotal days: {len(df)}")
     print(f"Fasting days: {df["is_fasting"].sum()}")
