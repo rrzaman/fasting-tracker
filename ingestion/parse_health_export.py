@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pandas as pd
 
@@ -36,20 +36,24 @@ def parse_health_export(filepath: str) -> pd.DataFrame:
             - metric: The type of health metric
             - value: The value of the metric
             - unit: The unit of the metric (if applicable)
+            - source: The device or app that wrote the record (e.g. "Watch")
 
     """
 
     print(f"Parsing {filepath} ...")
-    tree = ET.parse(filepath)
-    root = tree.getroot()
 
     records: list[dict[str, str | float | None]] = []
 
     SLEEP_RECORD_TYPE = "HKCategoryTypeIdentifierSleepAnalysis"
 
-    # Iterates through tree and finds all values which contains record with date, metric, value and unit.
-    for record in root.findall("Record"):
+    # Streams the file: exports grow past 1 GB, too big to load whole.
+    context = ET.iterparse(filepath, events=("start", "end"))
+    _, root = next(context)
+    for event, record in context:
+        if event != "end" or record.tag != "Record":
+            continue
         record_type = record.attrib.get("type")
+        source = record.attrib.get("sourceName", "")
 
         if record_type in METRICS:
             metric_name = METRICS[record_type]
@@ -64,6 +68,7 @@ def parse_health_export(filepath: str) -> pd.DataFrame:
                     "metric": metric_name,
                     "value": value,
                     "unit": unit,
+                    "source": source,
                 }
             )
 
@@ -87,13 +92,18 @@ def parse_health_export(filepath: str) -> pd.DataFrame:
             except ValueError:
                 continue
 
-            date_str = start_str[:10]
+            # File the night under the wake-up day, so one night is not split at midnight.
+            # shortcut: naps after noon count toward the next day; fine for night-sleep trends.
+            date_str = (start_dt + timedelta(hours=12)).date().isoformat()
             records.append({
                 "date":   date_str,
                 "metric": "sleep",
                 "value":  hours,
                 "unit":   "hr",
+                "source": source,
             })
+
+        root.clear()  # drop parsed records so memory stays flat
 
     # Convert record list into DataFrame
     df = pd.DataFrame(records)
@@ -107,7 +117,9 @@ def summarize_by_day(df: pd.DataFrame) -> pd.DataFrame:
     """
     Aggregates raw health data to one row per (date, metric) pair.
 
-    Heart rate is averaged across the day. All other metrics are summed.
+    Heart rate is averaged across the day. All other metrics are summed per
+    source, then the largest source total is kept: iPhone and Watch both log
+    steps, and adding them double-counts.
 
     Args:
         df: Raw DataFrame from parse_health_export()
@@ -121,11 +133,15 @@ def summarize_by_day(df: pd.DataFrame) -> pd.DataFrame:
     numeric_df = df.copy()
     numeric_df["value"] = pd.to_numeric(numeric_df["value"], errors="coerce")
 
-    # Obtain summary of each value, summed by date and metric, also resetting index.
+    # Sum within each source, then keep the biggest source per day.
+    # shortcut: a day where steps were split between phone-only and watch time
+    # undercounts slightly; upgrade by switching to Apple's own daily totals.
     summary = (
         numeric_df
-        .groupby(["date", "metric"])["value"]
+        .groupby(["date", "metric", "source"])["value"]
         .sum()
+        .groupby(["date", "metric"])
+        .max()
         .reset_index()
     )
 

@@ -143,7 +143,7 @@ class TestParseHealthExport:
 
         try:
             df = parse_health_export(path)
-            assert list(df.columns) == ["date", "metric", "value", "unit"]
+            assert list(df.columns) == ["date", "metric", "value", "unit", "source"]
         finally:
             os.unlink(path)
 
@@ -207,6 +207,7 @@ class TestSummarizeByDay:
             "metric": ["steps", "steps", "steps"],
             "value": ["1000", "2000", "3000"],
             "unit": ["count", "count", "count"],
+            "source": ["Watch", "Watch", "Watch"],
         })
         summary = summarize_by_day(raw)
         day1 = summary[(summary["date"] == "2026-04-01") & (summary["metric"] == "steps")]
@@ -219,6 +220,7 @@ class TestSummarizeByDay:
             "metric": ["resting_heart_rate", "resting_heart_rate", "resting_heart_rate"],
             "value": ["60.0", "62.0", "64.0"],
             "unit": ["count/min", "count/min", "count/min"],
+            "source": ["Watch", "Watch", "Watch"],
         })
         summary = summarize_by_day(raw)
         day1 = summary[(summary["date"] == "2026-04-01") & (summary["metric"] == "resting_heart_rate")]
@@ -231,6 +233,7 @@ class TestSummarizeByDay:
             "metric": ["active_calories", "active_calories"],
             "value": ["100.5", "200.5"],
             "unit": ["kcal", "kcal"],
+            "source": ["Watch", "Watch"],
         })
         summary = summarize_by_day(raw)
         day1 = summary[(summary["date"] == "2026-04-01") & (summary["metric"] == "active_calories")]
@@ -243,13 +246,14 @@ class TestSummarizeByDay:
             "metric": ["steps", "steps"],
             "value": ["1000", "2000"],
             "unit": ["count", "count"],
+            "source": ["Watch", "Watch"],
         })
         summary = summarize_by_day(raw)
         dates = summary["date"].tolist()
         assert dates == sorted(dates)
 
     def test_empty_dataframe_returns_empty(self):
-        raw = pd.DataFrame(columns=["date", "metric", "value", "unit"])
+        raw = pd.DataFrame(columns=["date", "metric", "value", "unit", "source"])
         summary = summarize_by_day(raw)
         assert summary.empty
 
@@ -259,12 +263,54 @@ class TestSummarizeByDay:
             "metric": ["steps"],
             "value": ["5000"],
             "unit": ["count"],
+            "source": ["Watch"],
         })
         summary = summarize_by_day(raw)
         assert len(summary) == 1
         assert summary.iloc[0]["date"] == "2026-04-01"
         assert summary.iloc[0]["metric"] == "steps"
         assert summary.iloc[0]["value"] == 5000
+
+
+class TestMultipleSources:
+    """iPhone and Watch both record steps; summing both double-counts."""
+
+    def test_keeps_largest_source_instead_of_adding_sources(self):
+        raw = pd.DataFrame({
+            "date": ["2026-04-01", "2026-04-01", "2026-04-01"],
+            "metric": ["steps", "steps", "steps"],
+            "value": ["4000", "6000", "9000"],
+            "unit": ["count", "count", "count"],
+            "source": ["Watch", "Watch", "iPhone"],
+        })
+        summary = summarize_by_day(raw)
+        assert summary.iloc[0]["value"] == 10000  # Watch 4000+6000 beats iPhone 9000
+
+    def test_heart_rate_still_averages_across_sources(self):
+        raw = pd.DataFrame({
+            "date": ["2026-04-01", "2026-04-01"],
+            "metric": ["resting_heart_rate", "resting_heart_rate"],
+            "value": ["60", "70"],
+            "unit": ["count/min", "count/min"],
+            "source": ["Watch", "Oura"],
+        })
+        summary = summarize_by_day(raw)
+        assert summary.iloc[0]["value"] == 65
+
+
+class TestSleepNightAttribution:
+    """A night that crosses midnight is filed under the day you wake up."""
+
+    def test_whole_night_lands_on_wake_up_day(self):
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".xml", delete=False) as f:
+            f.write(SAMPLE_XML)
+            path = f.name
+        try:
+            sleep = parse_health_export(path).query("metric == 'sleep'")
+            # REM starts 23:00 on Apr 1 but belongs to the Apr 1→2 night.
+            assert set(sleep["date"]) == {"2026-04-02"}
+        finally:
+            os.unlink(path)
 
 
 class TestSleepMissingDates:
