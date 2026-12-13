@@ -324,3 +324,15 @@ class TestPagination:
                        "days_back": "10", "days_forward": "10"}}, None)
         body = json.loads(resp["body"])
         assert body["count"] == 5
+
+
+class TestInputValidation:
+    """Bad query params get a 400 instead of crashing the Lambda."""
+
+    @pytest.mark.parametrize("params", [{"days_back": "x"}, {"days_forward": "-3"},
+                                        {"days_back": "99999999999"}])
+    def test_bad_params_return_400(self, fasting_table, overrides_table,
+                                   frozen_today_get_fasting_data, params):
+        from lambda_function.get_fasting_data import handler
+        resp = handler(_event(params), None)
+        assert resp["statusCode"] == 400

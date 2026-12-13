@@ -730,6 +730,22 @@ class TestSendSms:
 # get_latest_date — scans a DynamoDB table and returns the most recent date.
 # ===========================================================================
 
+class TestSendSmsFailure:
+    """One failed number must not stop the rest or crash the run."""
+
+    @patch("lambda_function.reminder_function.boto3.client")
+    def test_continues_after_a_failed_number(self, mock_client, capsys):
+        sns = MagicMock()
+        sns.publish.side_effect = [Exception("opted out"), None]
+        mock_client.return_value = sns
+        from lambda_function.reminder_function import send_sms
+
+        send_sms("Hello", ["+15550001111", "+15550002222"])  # must not raise
+
+        assert sns.publish.call_count == 2
+        assert "ERROR: SMS to +15550001111 failed" in capsys.readouterr().out
+
+
 class TestGetLatestDate:
     """get_latest_date — scans a DynamoDB table and returns the most recent date."""
 

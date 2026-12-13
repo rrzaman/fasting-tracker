@@ -243,3 +243,30 @@ class TestPagination:
         resp = handler({"queryStringParameters": {"days": "30"}}, None)
         body = json.loads(resp["body"])
         assert body["count"] == 5
+
+
+class TestInputValidation:
+    """Bad query params get a 400 instead of crashing the Lambda."""
+
+    @pytest.mark.parametrize("days", ["abc", "-1", "99999999999"])
+    def test_bad_days_returns_400(self, health_table, frozen_today_get_health_data, days):
+        from lambda_function.get_health_data import handler
+        resp = handler(_event({"days": days}), None)
+        assert resp["statusCode"] == 400
+
+
+class TestLocalToday:
+    """The date range uses Mountain Time, not the Lambda's UTC clock."""
+
+    def test_uses_edmonton_date(self, monkeypatch):
+        from datetime import datetime, timezone
+        import lambda_function.get_health_data as mod
+
+        # 2026-05-02 03:00 UTC is still the evening of May 1 in Edmonton.
+        class FakeDateTime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026, 5, 2, 3, 0, tzinfo=timezone.utc).astimezone(tz)
+
+        monkeypatch.setattr(mod, "datetime", FakeDateTime)
+        assert str(mod.get_local_today()) == "2026-05-01"

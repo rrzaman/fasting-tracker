@@ -260,7 +260,11 @@ def send_sms(message: str, phone_numbers: list[str]) -> None:
     sns = boto3.client("sns")
 
     for number in phone_numbers:
-        if number:
+        if not number:
+            continue
+        # Catch per number: raising here would skip the reminder log, and
+        # Lambda's automatic retry would re-text everyone already reached.
+        try:
             sns.publish(
                 PhoneNumber=number,
                 Message=message,
@@ -272,6 +276,8 @@ def send_sms(message: str, phone_numbers: list[str]) -> None:
                 },
             )
             print(f"SMS sent to {number}")
+        except Exception as e:
+            print(f"ERROR: SMS to {number} failed: {e}")
 
 
 def get_latest_date(table_name: str) -> date | None:

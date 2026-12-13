@@ -408,3 +408,29 @@ class TestPagination:
         assert resp["statusCode"] == 200
         body = json.loads(resp["body"])
         assert body["count"] == 5
+
+
+class TestInputValidation:
+    """Bad input gets a 400, never a crash (500) or a junk row in the table."""
+
+    @pytest.mark.parametrize("bad_date", ["foo", "2026-13-01", "20260401", 20260401])
+    def test_post_rejects_non_iso_date(self, overrides_table, fasting_table, bad_date):
+        from lambda_function.manage_overrides import handler
+        resp = handler(_event("POST", {"date": bad_date, "override_type": "skipped"}), None)
+        assert resp["statusCode"] == 400
+        assert overrides_table.scan()["Items"] == []
+
+    def test_post_malformed_json_returns_400(self, overrides_table, fasting_table):
+        from lambda_function.manage_overrides import handler
+        resp = handler({"httpMethod": "POST", "body": "{not json"}, None)
+        assert resp["statusCode"] == 400
+
+    def test_put_json_array_body_returns_400(self, overrides_table, fasting_table):
+        from lambda_function.manage_overrides import handler
+        resp = handler({"httpMethod": "PUT", "body": "[1, 2]"}, None)
+        assert resp["statusCode"] == 400
+
+    def test_delete_rejects_non_iso_date(self, overrides_table, fasting_table):
+        from lambda_function.manage_overrides import handler
+        resp = handler(_event("DELETE", params={"date": "yesterday"}), None)
+        assert resp["statusCode"] == 400
