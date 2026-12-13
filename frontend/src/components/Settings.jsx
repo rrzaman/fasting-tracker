@@ -102,6 +102,7 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fas
                     await createOverride(token, date, type)
                 }
             } catch (err) {
+                console.error('Failed to save override:', err)
                 return
             }
         }
@@ -115,6 +116,7 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fas
             try {
                 await deleteOverride(token, date)
             } catch (err) {
+                console.error('Failed to delete override:', err)
                 return
             }
         }
@@ -282,15 +284,14 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fas
 }
 
 function NotificationRecipients({ onSignOut, isDemoMode, token }) {
-    const [recipients, setRecipients] = useState([])
+    const [recipients, setRecipients] = useState(
+        isDemoMode ? [{ name: "Rayyan" }, { name: "Simrah" }] : []
+    )
     const [isExpanded, setIsExpanded] = useState(false)
     const MAX_VISIBLE = 2
 
     useEffect(() => {
-        if (isDemoMode) {
-            setRecipients([{ name: "Rayyan" }, { name: "Simrah" }])
-            return
-        }
+        if (isDemoMode) return
         fetchSystemStatus(token)
             .then(data => setRecipients(data.recipients || []))
             .catch(console.error)
@@ -412,24 +413,20 @@ function NotificationRecipients({ onSignOut, isDemoMode, token }) {
 }
 
 function SystemStatus({ isDemoMode, token }) {
-    const [status, setStatus] = useState(null)
-    const [loading, setLoading] = useState(true)
+    const [status, setStatus] = useState(() => isDemoMode ? {
+        last_reminder_run: {
+            timestamp: new Date().toISOString(),
+            status: "Completed successfully",
+            has_error: false,
+        },
+        last_sms_sent: new Date(Date.now() - 86400000).toISOString().split('T')[0],
+        calendar_horizon: 83,
+        health_data_age: 3,
+    } : null)
+    const [loading, setLoading] = useState(!isDemoMode)
 
     useEffect(() => {
-        if (isDemoMode) {
-            setStatus({
-                last_reminder_run: {
-                    timestamp: new Date().toISOString(),
-                    status: "Completed successfully",
-                    has_error: false,
-                },
-                last_sms_sent: new Date(Date.now() - 86400000).toISOString().split('T')[0],
-                calendar_horizon: 83,
-                health_data_age: 3,
-            })
-            setLoading(false)
-            return
-        }
+        if (isDemoMode) return
 
         fetchSystemStatus(token)
             .then(setStatus)
