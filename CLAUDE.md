@@ -79,6 +79,7 @@ fasting-tracker/
 |       ├── monitoring/          # CloudWatch alarms + SNS alerts
 │       └── frontend/            # CloudFront + S3 frontend bucket
 ├── adr/                         # Architecture Decision Records
+├── docs/RUNBOOK.md              # Deploy, refresh and troubleshooting steps
 ├── deploy.sh                    # Full deployment (Lambda + frontend)
 ├── deploy-lambda.sh             # Lambda only: ./deploy-lambda.sh [function]
 ├── deploy-frontend.sh           # Frontend only
@@ -200,5 +201,4 @@ Special cases:
 See ROADMAP.md for full list. Near-term:
 
 - Mobile responsive design
-- Operational runbook
 - Deeper health analytics

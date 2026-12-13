@@ -27,6 +27,7 @@
 - ✅ Notification recipients stored in DynamoDB
 - ✅ moto integration tests for all Lambda functions
 - ✅ Statistical health insights (t-test, trend detection, consistency score)
+- ✅ Operational runbook (`docs/RUNBOOK.md`)
 - ✅ Neighbouring-day fasting comparison with monthly chart and Ramadan comparison (ADR-030)
 - ✅ Visual enhancements (aurora, constellation lines, Islamic geometric tessellation, loading skeletons)
 - ✅ Python type hints across all Lambda and ingestion files with mypy CI enforcement
@@ -40,7 +41,6 @@
 
 - Custom Cognito login page
 - Mobile responsive design
-- Operational runbook
 - Deeper health analytics — HRV, sleep stage breakdown, fasting hours (Fajr to Maghrib)
 - Expanded frontend test coverage (Settings tab, calendar interaction, override flows)
 
