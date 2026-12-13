@@ -14,11 +14,14 @@ build_and_deploy() {
     mkdir lambda_package
 
     if [ "$full" = "true" ]; then
-        pip install --platform manylinux2014_x86_64 \
+        # Linux wheels only, versions from requirements.txt. No fallback: a plain
+        # `pip install` on Windows/macOS would ship a pandas Lambda can't import.
+        # Lambda's python3.13 runtime (Amazon Linux 2023) takes manylinux_2_28;
+        # pandas 3.x ships no manylinux2014 wheels.
+        pip install --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 \
             --implementation cp --python-version 3.13 \
-            --only-binary=:all: --target lambda_package/ \
-            requests pandas --upgrade --quiet 2>/dev/null || \
-        pip install --target lambda_package/ requests pandas --upgrade --quiet
+            --only-binary=:all: --target lambda_package/ --quiet \
+            $(grep -E '^(pandas|python-dateutil|requests)==' requirements.txt)
 
         cp lambda_function/reminder_function.py lambda_package/
         mkdir lambda_package/ingestion
