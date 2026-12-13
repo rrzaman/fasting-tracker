@@ -2,8 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
     mean,
     variance,
-    pearson,
-    partialCorrelation,
+    oneSampleTTest,
     cohensD,
     effectSizeLabel,
     welchTTest,
@@ -28,18 +27,19 @@ describe('variance (Bessel-corrected)', () => {
     })
 })
 
-describe('pearson', () => {
-    it('returns 1 for perfectly correlated inputs', () => {
-        close(pearson([1, 2, 3, 4], [2, 4, 6, 8]), 1.0)
+describe('oneSampleTTest', () => {
+    // Reference computed independently by integrating Student's t pdf: t=4.2426, df=4, p=0.01324
+    it('matches the reference for [1..5] against 0', () => {
+        const { t, df, p } = oneSampleTTest([1, 2, 3, 4, 5])
+        close(t, 4.2426)
+        expect(df).toBe(4)
+        close(p, 0.01324, 1e-4)
     })
-    it('returns -1 for perfectly anti-correlated inputs', () => {
-        close(pearson([1, 2, 3, 4], [4, 3, 2, 1]), -1.0)
+    it('returns p = 1 when every difference is 0', () => {
+        expect(oneSampleTTest([0, 0, 0]).p).toBe(1)
     })
-})
-
-describe('partialCorrelation', () => {
-    it('returns null for n < 5', () => {
-        expect(partialCorrelation([1, 2], [3, 4], [5, 6])).toBeNull()
+    it('returns null for fewer than 2 values', () => {
+        expect(oneSampleTTest([3])).toBeNull()
     })
 })
 

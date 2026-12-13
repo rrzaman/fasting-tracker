@@ -9,28 +9,6 @@ export const variance = arr => {
     return arr.reduce((s, v) => s + (v - m) ** 2, 0) / (arr.length - 1)
 }
 
-export function pearson(a, b) {
-    const ma = mean(a), mb = mean(b)
-    const num = a.reduce((s, v, i) => s + (v - ma) * (b[i] - mb), 0)
-    const den = Math.sqrt(
-        a.reduce((s, v) => s + (v - ma) ** 2, 0) *
-        b.reduce((s, v) => s + (v - mb) ** 2, 0)
-    )
-    return den === 0 ? 0 : num / den
-}
-
-// Correlation between x and y controlling for z.
-// r_xy.z = (r_xy - r_xz * r_yz) / sqrt((1 - r_xz²)(1 - r_yz²))
-export function partialCorrelation(x, y, z) {
-    if (x.length < 5) return null
-    const rxy = pearson(x, y)
-    const rxz = pearson(x, z)
-    const ryz = pearson(y, z)
-    const num = rxy - rxz * ryz
-    const den = Math.sqrt((1 - rxz ** 2) * (1 - ryz ** 2))
-    return den === 0 ? null : num / den
-}
-
 // Cohen's d using pooled standard deviation:
 // d = (mean(a) - mean(b)) / sqrt(((na-1)*var(a) + (nb-1)*var(b)) / (na+nb-2))
 export function cohensD(a, b) {
@@ -63,6 +41,17 @@ export function welchTTest(a, b) {
     const df = (seSq ** 2) / (((va / na) ** 2) / (na - 1) + ((vb / nb) ** 2) / (nb - 1))
     const p = tCdfTwoTailed(t, df)
     return { t, df, p }
+}
+
+// One-sample t-test of whether the mean differs from 0. Used on paired
+// differences (each fast minus its own baseline). Returns { t, df, p }.
+export function oneSampleTTest(arr) {
+    const n = arr.length
+    if (n < 2) return null
+    const v = variance(arr)
+    if (v <= 0) return { t: 0, df: n - 1, p: mean(arr) === 0 ? 1 : 0 }
+    const t = mean(arr) / Math.sqrt(v / n)
+    return { t, df: n - 1, p: tCdfTwoTailed(t, n - 1) }
 }
 
 // Two-tailed p-value from Student's t-distribution.
