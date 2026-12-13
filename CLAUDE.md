@@ -45,8 +45,8 @@ fasting-tracker/
 │       ├── hooks/
 │       │   └── useDashboardData.js  # Fetches health + fasting on mount
 │       ├── lib/
-│       │   ├── stats.js             # Welch's t-test + Cohen's d
-│       │   └── healthInsights.js    # Weekly aggregation + insight stats for HealthTrends
+│       │   ├── stats.js             # Welch's + paired t-tests, Cohen's d
+│       │   └── healthInsights.js    # Neighbour-day comparison, monthly + Ramadan stats (ADR-030)
 │       ├── __tests__/               # vitest suites (run via npm run test:run)
 │       └── components/
 │           ├── FastingCalendar.jsx  # Calendar with Hijri dates + legend

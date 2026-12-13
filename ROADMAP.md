@@ -27,9 +27,10 @@
 - ✅ Notification recipients stored in DynamoDB
 - ✅ moto integration tests for all Lambda functions
 - ✅ Statistical health insights (t-test, trend detection, consistency score)
+- ✅ Neighbouring-day fasting comparison with monthly chart and Ramadan comparison (ADR-030)
 - ✅ Visual enhancements (aurora, constellation lines, Islamic geometric tessellation, loading skeletons)
 - ✅ Python type hints across all Lambda and ingestion files with mypy CI enforcement
-- ✅ 26 Architecture Decision Records
+- ✅ 30 Architecture Decision Records
 - ✅ React error boundary wrapping each tab content area with fallback UI
 - ✅ Frontend smoke tests with Vitest + `@testing-library/react` (DemoBanner, FastingCalendar, HealthTrends, App auth gate)
 - ✅ Frontend tests wired into GitHub Actions CI alongside pytest and mypy
