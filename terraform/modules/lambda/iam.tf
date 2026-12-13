@@ -26,10 +26,27 @@ resource "aws_iam_role_policy_attachment" "lambda_logs" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
-# CloudWatch Logs read — allows get_system_status to read Lambda logs
-resource "aws_iam_role_policy_attachment" "lambda_cloudwatch" {
-  role       = aws_iam_role.lambda_role.name
-  policy_arn = "arn:aws:iam::aws:policy/CloudWatchLogsReadOnlyAccess"
+# CloudWatch Logs read — get_system_status reads only the reminder's log group.
+# Replaces CloudWatchLogsReadOnlyAccess, which let every function read every
+# log group in the account.
+resource "aws_iam_role_policy" "lambda_logs_read" {
+  name = "${var.project_name}-logs-read-policy"
+  role = aws_iam_role.lambda_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ReadReminderLogsOnly"
+        Effect = "Allow"
+        Action = ["logs:DescribeLogStreams", "logs:GetLogEvents"]
+        Resource = [
+          "arn:aws:logs:ca-west-1:845517756474:log-group:/aws/lambda/${var.project_name}-reminder",
+          "arn:aws:logs:ca-west-1:845517756474:log-group:/aws/lambda/${var.project_name}-reminder:*"
+        ]
+      }
+    ]
+  })
 }
 
 # DynamoDB — least privilege, specific tables and actions only
