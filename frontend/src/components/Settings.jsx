@@ -89,10 +89,11 @@ function DataStatus({ healthData }) {
 function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fastingData }) {
     const [selectedDate, setSelectedDate] = useState('')
     const [feedback, setFeedback] = useState(null)
+    const [saveError, setSaveError] = useState(null)
     const isAlreadyFasting = selectedDate && fastingData?.[selectedDate]?.is_fasting
 
     const handleOverride = async (date, didFast) => {
-
+        setSaveError(null)
         if (!isDemoMode) {
             try {
                 const type = didFast ? 'extra' : 'skipped'
@@ -103,6 +104,7 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fas
                 }
             } catch (err) {
                 console.error('Failed to save override:', err)
+                setSaveError(`Couldn't save ${date}. Check your connection and try again.`)
                 return
             }
         }
@@ -112,11 +114,13 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fas
     }
 
     const handleRemove = async (date) => {
+        setSaveError(null)
         if (!isDemoMode) {
             try {
                 await deleteOverride(token, date)
             } catch (err) {
                 console.error('Failed to delete override:', err)
+                setSaveError(`Couldn't remove ${date}. Check your connection and try again.`)
                 return
             }
         }
@@ -210,6 +214,12 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fas
                 </button>
             </div>
 
+            {saveError && (
+                <p role="alert" style={{ color: '#f87171', fontSize: '0.8rem', marginBottom: '1rem' }}>
+                    {saveError}
+                </p>
+            )}
+
             {/* Feedback message */}
             {feedback && (
                 <p style={{
@@ -283,19 +293,9 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fas
     )
 }
 
-function NotificationRecipients({ onSignOut, isDemoMode, token }) {
-    const [recipients, setRecipients] = useState(
-        isDemoMode ? [{ name: "Rayyan" }, { name: "Simrah" }] : []
-    )
+function NotificationRecipients({ recipients, onSignOut, isDemoMode }) {
     const [isExpanded, setIsExpanded] = useState(false)
     const MAX_VISIBLE = 2
-
-    useEffect(() => {
-        if (isDemoMode) return
-        fetchSystemStatus(token)
-            .then(data => setRecipients(data.recipients || []))
-            .catch(console.error)
-    }, [isDemoMode, token])
 
     const visibleRecipients = isExpanded ? recipients : recipients.slice(0, MAX_VISIBLE)
     const hiddenCount = recipients.length - MAX_VISIBLE
@@ -321,7 +321,7 @@ function NotificationRecipients({ onSignOut, isDemoMode, token }) {
 
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '1.25rem' }}>
                 These individuals receive SMS reminders before upcoming fasting dates.
-                To add or remove recipients, update your Lambda environment variables in AWS.
+                To add or remove recipients, edit the notification-recipients table in DynamoDB.
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' }}>
@@ -412,28 +412,7 @@ function NotificationRecipients({ onSignOut, isDemoMode, token }) {
     )
 }
 
-function SystemStatus({ isDemoMode, token }) {
-    const [status, setStatus] = useState(() => isDemoMode ? {
-        last_reminder_run: {
-            timestamp: new Date().toISOString(),
-            status: "Completed successfully",
-            has_error: false,
-        },
-        last_sms_sent: new Date(Date.now() - 86400000).toISOString().split('T')[0],
-        calendar_horizon: 83,
-        health_data_age: 3,
-    } : null)
-    const [loading, setLoading] = useState(!isDemoMode)
-
-    useEffect(() => {
-        if (isDemoMode) return
-
-        fetchSystemStatus(token)
-            .then(setStatus)
-            .catch(console.error)
-            .finally(() => setLoading(false))
-    }, [isDemoMode, token])
-
+function SystemStatus({ status, loading }) {
     if (loading) return (
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
             Loading system status...
@@ -537,8 +516,33 @@ function SystemStatus({ isDemoMode, token }) {
     )
 }
 
+const demoStatus = () => ({
+    last_reminder_run: {
+        timestamp: new Date().toISOString(),
+        status: "Completed successfully",
+        has_error: false,
+    },
+    last_sms_sent: new Date(Date.now() - 86400000).toISOString().split('T')[0],
+    calendar_horizon: 83,
+    health_data_age: 3,
+    recipients: [{ name: "Rayyan" }, { name: "Simrah" }],
+})
+
 // Main Settings component
 export default function Settings({ healthData, fastingData, isDemoMode, token, overrides, onOverridesChange, onSignOut }) {
+    // One /status call feeds both the status card and the recipients list:
+    // each call scans three tables and reads CloudWatch.
+    const [status, setStatus] = useState(() => isDemoMode ? demoStatus() : null)
+    const [loading, setLoading] = useState(!isDemoMode)
+
+    useEffect(() => {
+        if (isDemoMode) return
+        fetchSystemStatus(token)
+            .then(setStatus)
+            .catch(console.error)
+            .finally(() => setLoading(false))
+    }, [isDemoMode, token])
+
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
             <DataStatus healthData={healthData} />
@@ -551,12 +555,12 @@ export default function Settings({ healthData, fastingData, isDemoMode, token, o
                 fastingData={fastingData}
             />
             <div style={{ height: '1px', background: 'var(--border)' }} />
-            <SystemStatus isDemoMode={isDemoMode} token={token} />
+            <SystemStatus status={status} loading={loading} />
             <div style={{ height: '1px', background: 'var(--border)' }} />
             <NotificationRecipients
+                recipients={status?.recipients ?? []}
                 onSignOut={onSignOut}
                 isDemoMode={isDemoMode}
-                token={token}
             />
         </div>
     )
