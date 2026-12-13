@@ -244,7 +244,10 @@ function MonthlyDiffChart({ monthly, metric, isLowerBetter }) {
                 <BarChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
                     <XAxis dataKey="label" tick={{ fill: 'var(--text-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 10 }} axisLine={false} tickLine={false} width={35} />
+                    {/* Symmetric around 0, so bars read up = higher, down = lower */}
+                    <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 10 }} axisLine={false} tickLine={false} width={35}
+                        domain={([lo, hi]) => { const m = Math.max(Math.abs(lo), Math.abs(hi), 0.5); return [-m, m] }}
+                        tickFormatter={v => +v.toFixed(1)} />
                     <ReferenceLine y={0} stroke="var(--border)" />
                     <Tooltip
                         cursor={{ fill: 'rgba(255,255,255,0.03)' }}
