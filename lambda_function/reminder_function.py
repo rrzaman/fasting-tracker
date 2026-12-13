@@ -12,7 +12,8 @@ import boto3
 
 FASTING_TABLE = os.environ.get("FASTING_TABLE",   "fasting-records")
 HEALTH_TABLE = os.environ.get("HEALTH_TABLE",     "health-snapshots")
-OVERRIDES_TABLE = os.environ.get("OVERRIDES_TABLE",  "fasting-overrides")
+# Overrides are deliberately not read here: they record what Rayyan personally
+# did and only affect his dashboard. Family reminders always follow the schedule.
 REMINDER_LOG_TABLE = os.environ.get("REMINDER_LOG_TABLE", "reminder-log")
 DAYS_AHEAD = 1
 
