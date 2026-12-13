@@ -4,6 +4,16 @@ export AWS_PAGER=""
 
 TARGET=${1:-"all"}
 
+# Project venv first, so the script works without activating it. Absolute path,
+# because the zip step runs from inside lambda_package/.
+if [ -x "venv/Scripts/python.exe" ]; then
+    PY="$PWD/venv/Scripts/python.exe"   # Windows
+elif [ -x "venv/bin/python" ]; then
+    PY="$PWD/venv/bin/python"           # macOS / Linux
+else
+    PY="python"
+fi
+
 build_and_deploy() {
     local name=$1
     local source=$2
@@ -17,7 +27,7 @@ build_and_deploy() {
         # Only requests is bundled (boto3 comes with the runtime). Linux wheels,
         # version from requirements.txt, and no fallback: a plain `pip install`
         # on Windows would bundle Windows builds Lambda can't load.
-        pip install --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 \
+        "$PY" -m pip install --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 \
             --implementation cp --python-version 3.13 \
             --only-binary=:all: --target lambda_package/ --quiet \
             $(grep -E '^requests==' requirements.txt)
@@ -31,8 +41,9 @@ build_and_deploy() {
         cp "$source" lambda_package/lambda_function.py
     fi
 
+    # Python's zipfile instead of `zip`, which Git Bash on Windows doesn't ship.
     cd lambda_package
-    zip -r -q "../fasting-tracker-${name}.zip" .
+    "$PY" -m zipfile -c "../fasting-tracker-${name}.zip" *
     cd ..
     rm -rf lambda_package
 
