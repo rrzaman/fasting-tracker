@@ -160,7 +160,7 @@ Base URL is in `@private/infrastructure.md`. The endpoint contract:
 **Deployment:**
 
 - `./deploy-lambda.sh get-status` to deploy a single function
-- `./deploy-lambda.sh reminder` for the full package (pandas etc.)
+- `./deploy-lambda.sh reminder` for the full package (requests + ingestion modules)
 - `./deploy-frontend.sh` after any React changes
 - `./deploy.sh` for full releases
 - Always run `terraform plan` before `terraform apply`
@@ -173,7 +173,7 @@ Base URL is in `@private/infrastructure.md`. The endpoint contract:
 - Run `mypy lambda_function/ ingestion/ --ignore-missing-imports --explicit-package-bases`
 - Run `npm run test:run` from `frontend/` for the vitest suites
 - GitHub Actions runs pytest, mypy, vitest, eslint, the frontend build, and terraform fmt/validate on every push to main
-- `requirements.txt` is pinned; `deploy-lambda.sh` installs the reminder's pandas/requests/python-dateutil from those pins
+- `requirements.txt` is pinned; `deploy-lambda.sh` bundles only `requests` (from those pins) into the reminder; the Lambda code path must stay pandas-free
 - CI pins Python 3.13 and Node 20; verify locally if your versions differ
 - moto integration tests cover all five Lambda functions
 

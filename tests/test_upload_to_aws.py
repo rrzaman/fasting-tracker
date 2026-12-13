@@ -45,8 +45,8 @@ class TestUploadCsvToS3:
         assert any(k["Key"] == "fasting_calendar.csv" for k in keys)
 
 
-class TestUploadDfToDynamoDB:
-    """upload_df_to_dynamodb — uploads a DataFrame to DynamoDB, one row per item."""
+class TestUploadItemsToDynamoDB:
+    """upload_items_to_dynamodb — uploads dicts to DynamoDB, one item each."""
 
     def test_uploads_health_data_rows(self, monkeypatch, dynamodb, health_table):
         from ingestion import upload_to_aws
@@ -58,7 +58,7 @@ class TestUploadDfToDynamoDB:
             "value": [10000, 62.0, 12000],
         })
 
-        upload_to_aws.upload_df_to_dynamodb(df, HEALTH_TABLE)
+        upload_to_aws.upload_items_to_dynamodb(df.to_dict("records"), HEALTH_TABLE)
 
         response = health_table.scan()
         items = response["Items"]
@@ -79,7 +79,7 @@ class TestUploadDfToDynamoDB:
             "celebration_type": [None, None],
         })
 
-        upload_to_aws.upload_df_to_dynamodb(df, FASTING_TABLE)
+        upload_to_aws.upload_items_to_dynamodb(df.to_dict("records"), FASTING_TABLE)
 
         response = fasting_table.scan()
         items = response["Items"]
@@ -95,7 +95,7 @@ class TestUploadDfToDynamoDB:
             "value": [62.5],
         })
 
-        upload_to_aws.upload_df_to_dynamodb(df, HEALTH_TABLE)
+        upload_to_aws.upload_items_to_dynamodb(df.to_dict("records"), HEALTH_TABLE)
 
         item = health_table.get_item(
             Key={"date": "2026-04-01", "metric": "resting_heart_rate"})["Item"]
@@ -109,7 +109,7 @@ class TestUploadDfToDynamoDB:
 
         df = pd.DataFrame(columns=["date", "fast_type", "is_fasting"])
 
-        upload_to_aws.upload_df_to_dynamodb(df, FASTING_TABLE)
+        upload_to_aws.upload_items_to_dynamodb(df.to_dict("records"), FASTING_TABLE)
 
         response = fasting_table.scan()
         assert response["Count"] == 0
@@ -125,7 +125,7 @@ class TestUploadDfToDynamoDB:
             "celebration_type": [None],
         })
 
-        upload_to_aws.upload_df_to_dynamodb(df, FASTING_TABLE)
+        upload_to_aws.upload_items_to_dynamodb(df.to_dict("records"), FASTING_TABLE)
 
         response = fasting_table.scan()
         items = response["Items"]
@@ -133,3 +133,24 @@ class TestUploadDfToDynamoDB:
         # None values appear as DynamoDB NULL type in the item
         assert "celebration_type" in items[0]
         assert items[0]["celebration_type"] is None
+
+
+class TestReadCsvRecords:
+    """read_csv_records — empty CSV cells must become None, not NaN (DynamoDB rejects NaN)."""
+
+    def test_empty_cells_become_none_and_upload(self, tmp_path, monkeypatch, dynamodb, fasting_table):
+        from ingestion import upload_to_aws
+        monkeypatch.setattr(upload_to_aws, "dynamodb", dynamodb)
+        csv_path = tmp_path / "fasting_calendar.csv"
+        csv_path.write_text(
+            "date,hijri_month,hijri_day,fast_type,is_fasting,celebration_type\n"
+            "2026-04-01,9,1,ramadan,True,\n"
+        )
+
+        records = upload_to_aws.read_csv_records(str(csv_path))
+        assert records == [{"date": "2026-04-01", "hijri_month": 9, "hijri_day": 1,
+                            "fast_type": "ramadan", "is_fasting": True,
+                            "celebration_type": None}]
+
+        upload_to_aws.upload_items_to_dynamodb(records, FASTING_TABLE)
+        assert fasting_table.get_item(Key={"date": "2026-04-01"})["Item"]["celebration_type"] is None

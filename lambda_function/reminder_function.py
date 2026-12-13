@@ -363,10 +363,9 @@ def check_calendar_horizon() -> None:
         print(f"Extending calendar from {new_start} to {new_end}...")
 
         from ingestion.fetch_hijri_calendar import build_fasting_calendar
-        from ingestion.upload_to_aws import upload_df_to_dynamodb
+        from ingestion.upload_to_aws import upload_items_to_dynamodb
 
-        df = build_fasting_calendar(new_start, new_end)
-        upload_df_to_dynamodb(df, FASTING_TABLE)
+        upload_items_to_dynamodb(build_fasting_calendar(new_start, new_end), FASTING_TABLE)
         print(f"Calendar extended to {new_end}")
 
 

@@ -4,9 +4,6 @@
 # Runtime
 boto3==1.43.96
 pandas==3.0.5
-# Held below 3: it ships inside the reminder Lambda zip and shadows the copy
-# Lambda's own botocore needs (python-dateutil<3).
-python-dateutil==2.9.0.post0
 requests==2.34.2
 
 # Testing
