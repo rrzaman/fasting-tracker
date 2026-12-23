@@ -26,7 +26,7 @@ class TestFetchHijriMonth:
         result = fetch_hijri_month(4, 2026)
 
         assert result == [{"day": 1}]
-        mock_get.assert_called_once_with(f"{API_BASE_URL}/4/2026")
+        mock_get.assert_called_once_with(f"{API_BASE_URL}/4/2026", timeout=10)
 
     @patch("ingestion.fetch_hijri_calendar.requests.get")
     def test_raises_on_http_error(self, mock_get):

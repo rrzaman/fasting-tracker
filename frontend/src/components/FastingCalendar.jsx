@@ -28,6 +28,7 @@ const FAST_DESCRIPTIONS = {
   dhul_hijjah_early: "The first nine days of Dhul Hijjah — among the most blessed days of the Islamic year, especially for worship and optional fasting.",
   extra: "An extra fast you've added on a non-scheduled day.",
   skipped: "A scheduled fast you marked as skipped.",
+  prohibited: "Days when fasting is not allowed: the two Eids and the three days after Eid al-Adha.",
 }
 
 const CELEBRATION_DESCRIPTIONS = {
@@ -81,6 +82,13 @@ async function fetchHijriMonth(year, month) {
   }
 }
 
+// What a day shows as: its fast type, 'skipped', 'prohibited', or null.
+function displayType(record) {
+  if (record?.is_fasting) return record.fast_type
+  if (record?.skipped) return 'skipped'
+  return record?.fast_type === 'prohibited' ? 'prohibited' : null
+}
+
 export default function FastingCalendar({ fastingData, healthDates, loading, onDateClick }) {
   const today = new Date()
   const [year, setYear] = useState(today.getFullYear())
@@ -115,6 +123,7 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
   })
 
   useEffect(() => {
+    let stale = false  // a slow response for a month already navigated away from
     const fetchAll = async () => {
       setIsLoadingHijri(true)
 
@@ -131,6 +140,7 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
         fetchHijriMonth(nextY, nextM)
       ])
 
+      if (stale) return
       setHijriDates({ ...prevData.dates, ...currData.dates, ...nextData.dates })
 
       if (currData.months.length > 0) {
@@ -142,8 +152,11 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
       setIsLoadingHijri(false)
     }
     fetchAll()
+    return () => { stale = true }
   }, [year, month])
 
+  // Hover a badge, or pick a legend entry (the way in for touch and keyboard).
+  const describedType = tooltipType ?? highlightedType
   const currentMonthCounts = {}
 
   if (loading) return <LoadingSkeleton variant="fastingCalendar" />
@@ -155,12 +168,8 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
 
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-    const record = fastingData[dateStr]
-    if (record && record.is_fasting) {
-      currentMonthCounts[record.fast_type] += 1
-    } else if (record?.fast_type === 'prohibited') {
-      currentMonthCounts['prohibited'] += 1
-    }
+    const type = displayType(fastingData[dateStr])
+    if (type) currentMonthCounts[type] += 1
   }
 
   const cells = []
@@ -184,7 +193,7 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
         justifyContent: 'space-between',
         marginBottom: '1.5rem'
       }}>
-        <button onClick={prevMonth} style={navBtnStyle}>‹</button>
+        <button onClick={prevMonth} aria-label="Previous month" style={navBtnStyle}>‹</button>
         <div style={{ textAlign: 'center' }}>
           <h2 style={{ color: 'var(--text-primary)', margin: 0, lineHeight: 1.2 }}>
             {MONTHS[month]} {year}
@@ -199,7 +208,7 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
             {isLoadingHijri ? '...' : hijriHeader}
           </div>
         </div>
-        <button onClick={nextMonth} style={navBtnStyle}>›</button>
+        <button onClick={nextMonth} aria-label="Next month" style={navBtnStyle}>›</button>
       </div>
 
       <div style={gridStyle}>
@@ -217,26 +226,16 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
             mm === today.getMonth() &&
             y === today.getFullYear()
           const isHovered = hoveredDay === dateStr
-          const fastClass = record?.is_fasting
-            ? FAST_CLASSES[record.fast_type]
-            : record?.skipped
-              ? FAST_CLASSES['skipped']
-              : record?.fast_type === 'prohibited'
-                ? FAST_CLASSES['prohibited']
-                : null
-
-          const fastLabel = record?.is_fasting
-            ? FAST_LABELS[record.fast_type]
-            : record?.skipped
-              ? FAST_LABELS['skipped']
-              : record?.fast_type === 'prohibited'
-                ? (CELEBRATION_LABELS[record.celebration_type] ?? FAST_LABELS['prohibited'])
-                : null
+          const type = displayType(record)
+          const fastClass = FAST_CLASSES[type]
+          const fastLabel = type === 'prohibited'
+            ? (CELEBRATION_LABELS[record.celebration_type] ?? FAST_LABELS.prohibited)
+            : FAST_LABELS[type]
           const hijriDay = hijriDates[dateStr]
 
           // Visual distinction logic
           const isHighlighted = highlightedType !== null;
-          const matchesHighlight = record?.fast_type === highlightedType;
+          const matchesHighlight = type === highlightedType;
 
           // If a highlight is active and this cell doesn't match, heavily dim it
           const fadeOut = isHighlighted && !matchesHighlight;
@@ -250,28 +249,27 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
           const textOpacity = cell.currentMonth ? (fadeOut ? 0.1 : 1) : 0.25;
 
           const hasData = healthDates && healthDates.has(dateStr);
+          const clickable = hasData && cell.currentMonth && onDateClick
+          const Cell = clickable ? 'button' : 'div'
 
           return (
-            <div
+            <Cell
               key={`${dateStr}-${idx}`}
+              className="day-cell"
+              aria-current={isToday ? 'date' : undefined}
+              aria-label={clickable
+                ? `${MONTHS[mm]} ${cell.day}${fastLabel ? `, ${fastLabel}` : ''}: view health data`
+                : undefined}
               onMouseEnter={() => setHoveredDay(dateStr)}
               onMouseLeave={() => setHoveredDay(null)}
-              onClick={() => {
-                if (hasData && cell.currentMonth && onDateClick) {
-                  onDateClick(dateStr)
-                }
-              }}
+              onClick={clickable ? () => onDateClick(dateStr) : undefined}
               style={{
-                ...dayCellStyle,
                 background: cellBackground,
-                border: isToday
-                  ? '1px solid var(--gold)'
-                  : isHovered && cell.currentMonth
-                    ? '1px solid var(--emerald-muted)'
-                    : '1px solid transparent',
-                cursor: hasData && cell.currentMonth && !fadeOut ? 'pointer' : 'default',
-                transform: isHovered && hasData && cell.currentMonth && !fadeOut ? 'translateY(-2px)' : 'none',
-                boxShadow: isHovered && hasData && cell.currentMonth && !fadeOut ? '0 4px 12px rgba(0,0,0,0.1)' : 'none',
+                borderColor: isToday ? 'var(--gold)'
+                  : isHovered && cell.currentMonth ? 'var(--emerald-muted)' : 'transparent',
+                cursor: clickable && !fadeOut ? 'pointer' : 'default',
+                transform: isHovered && clickable && !fadeOut ? 'translateY(-2px)' : 'none',
+                boxShadow: isHovered && clickable && !fadeOut ? '0 4px 12px rgba(0,0,0,0.1)' : 'none',
               }}
             >
               {/* Gregorian day number */}
@@ -296,29 +294,26 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
 
               {/* Fast type badge */}
               {fastClass && (
-                <div style={{ position: 'relative', marginTop: 'auto', marginBottom: '2px' }}>
-                  <span
-                    className={`badge badge--${fastClass}`}
-                    style={{
-                      fontSize: '0.55rem',
-                      opacity: textOpacity,
-                      filter: cell.currentMonth ? 'none' : 'grayscale(50%)',
-                      cursor: 'help',
-                    }}
-                    onMouseEnter={() => {
-                      setTooltipType(record?.fast_type || 'skipped')
-                      setTooltipCelebration(record?.celebration_type || null)
-                    }}
-                    onMouseLeave={() => {
-                      setTooltipType(null)
-                      setTooltipCelebration(null)
-                    }}
-                  >
-                    {fastLabel}
-                  </span>
-                </div>
+                <span
+                  className={`badge day-badge badge--${fastClass}`}
+                  style={{
+                    opacity: textOpacity,
+                    filter: cell.currentMonth ? 'none' : 'grayscale(50%)',
+                    cursor: 'help',
+                  }}
+                  onMouseEnter={() => {
+                    setTooltipType(type)
+                    setTooltipCelebration(record?.celebration_type || null)
+                  }}
+                  onMouseLeave={() => {
+                    setTooltipType(null)
+                    setTooltipCelebration(null)
+                  }}
+                >
+                  {fastLabel}
+                </span>
               )}
-            </div>
+            </Cell>
           )
         })}
       </div>
@@ -341,6 +336,7 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
           return (
             <button
               key={type}
+              aria-pressed={isSelected}
               onClick={() => {
                 setHighlightedType(isSelected ? null : type);
               }}
@@ -379,12 +375,12 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
           )
         })}
       </div>
-      {/* Fast type description panel — always rendered, content changes on hover */}
+      {/* Fast type description panel — always rendered, content follows hover or the selected legend entry */}
       <div style={{
         marginTop: '1rem',
         padding: '0.75rem 1rem',
-        background: tooltipType ? 'rgba(255,255,255,0.02)' : 'transparent',
-        border: `1px solid ${tooltipType ? 'var(--border)' : 'transparent'}`,
+        background: describedType ? 'rgba(255,255,255,0.02)' : 'transparent',
+        border: `1px solid ${describedType ? 'var(--border)' : 'transparent'}`,
         borderRadius: '8px',
         textAlign: 'center',
         minHeight: '72px',
@@ -394,7 +390,7 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
         alignItems: 'center',
         justifyContent: 'center',
       }}>
-        {tooltipType && (FAST_DESCRIPTIONS[tooltipType] || CELEBRATION_DESCRIPTIONS[tooltipCelebration]) && (
+        {describedType && (FAST_DESCRIPTIONS[describedType] || CELEBRATION_DESCRIPTIONS[tooltipCelebration]) && (
           <>
             <p style={{
               color: 'var(--gold)',
@@ -402,11 +398,7 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
               fontSize: '0.8rem',
               margin: '0 0 0.25rem 0',
             }}>
-              {tooltipType === 'prohibited' && tooltipCelebration
-                ? (tooltipCelebration === 'eid_al_fitr' ? 'Eid al-Fitr'
-                  : tooltipCelebration === 'eid_al_adha' ? 'Eid al-Adha'
-                    : 'Ayyam al-Tashreeq')
-                : FAST_LABELS[tooltipType]}
+              {CELEBRATION_LABELS[tooltipCelebration] ?? FAST_LABELS[describedType]}
             </p>
             <p style={{
               color: 'var(--text-secondary)',
@@ -414,9 +406,7 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
               lineHeight: 1.6,
               margin: 0,
             }}>
-              {tooltipType === 'prohibited' && tooltipCelebration
-                ? CELEBRATION_DESCRIPTIONS[tooltipCelebration]
-                : FAST_DESCRIPTIONS[tooltipType]}
+              {CELEBRATION_DESCRIPTIONS[tooltipCelebration] ?? FAST_DESCRIPTIONS[describedType]}
             </p>
           </>
         )}
@@ -427,7 +417,7 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
 
 const gridStyle = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(7, 1fr)',
+  gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
   gap: '6px',
 }
 
@@ -439,19 +429,6 @@ const headerCellStyle = {
   textTransform: 'uppercase',
   padding: '0.5rem 0',
   fontFamily: 'var(--font-body)',
-}
-
-const dayCellStyle = {
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  justifyContent: 'flex-start',
-  padding: '0.5rem 0.25rem',
-  borderRadius: '8px',
-  height: '100px',
-  overflow: 'hidden',
-  cursor: 'default',
-  transition: 'all 0.15s ease',
 }
 
 const navBtnStyle = {

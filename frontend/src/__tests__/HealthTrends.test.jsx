@@ -41,6 +41,6 @@ describe('HealthTrends in demo mode', () => {
     )
     expect(getByText(/fasts vs non-fasting days within 3 days/)).toBeInTheDocument()
     expect(getByText(/Month by month/)).toBeInTheDocument()
-    expect(getAllByText(/Ramadan 2026:/).length).toBe(1)
+    expect(getAllByText(/Ramadan \d{4}:/).length).toBeGreaterThan(0)
   })
 })

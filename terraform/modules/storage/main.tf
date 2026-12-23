@@ -5,6 +5,8 @@ resource "aws_dynamodb_table" "fasting_records" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "date"
 
+  deletion_protection_enabled = true
+
   attribute {
     name = "date"
     type = "S"
@@ -20,6 +22,8 @@ resource "aws_dynamodb_table" "health_snapshots" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "date"
   range_key    = "metric"
+
+  deletion_protection_enabled = true
 
   attribute {
     name = "date"
@@ -41,9 +45,16 @@ resource "aws_dynamodb_table" "fasting_overrides" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "date"
 
+  deletion_protection_enabled = true
+
   attribute {
     name = "date"
     type = "S"
+  }
+
+  # Entered by hand and stored nowhere else, so keep 35 days of restore points.
+  point_in_time_recovery {
+    enabled = true
   }
 
   tags = {
@@ -56,6 +67,8 @@ resource "aws_dynamodb_table" "reminder_log" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "date"
   range_key    = "fast_type"
+
+  deletion_protection_enabled = true
 
   attribute {
     name = "date"
@@ -82,9 +95,16 @@ resource "aws_dynamodb_table" "notification_recipients" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "phone"
 
+  deletion_protection_enabled = true
+
   attribute {
     name = "phone"
     type = "S"
+  }
+
+  # Entered by hand and stored nowhere else, so keep 35 days of restore points.
+  point_in_time_recovery {
+    enabled = true
   }
 
   tags = {

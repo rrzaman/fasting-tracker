@@ -52,16 +52,8 @@ fi
 echo ""
 "$PY" ingestion/parse_health_export.py
 
-# upload_to_aws.py needs both CSVs. On a fresh clone data/ is empty, so build
-# the fasting calendar if it isn't there yet.
-if [ ! -f "data/fasting_calendar.csv" ]; then
-    echo ""
-    echo "data/fasting_calendar.csv missing — building it first..."
-    "$PY" ingestion/fetch_hijri_calendar.py
-fi
-
 echo ""
-"$PY" ingestion/upload_to_aws.py
+"$PY" ingestion/upload_to_aws.py --health-only
 
 echo ""
 echo "Check the fasting dashboard to verify."

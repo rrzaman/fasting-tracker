@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 import FastingCalendar from '../components/FastingCalendar'
 
@@ -45,5 +46,24 @@ describe('FastingCalendar', () => {
     const monthFound = MONTHS.some(m => heading.textContent.includes(m))
     expect(monthFound).toBe(true)
     expect(heading.textContent).toMatch(/\d{4}/) // year (4 digits)
+  })
+
+  it('counts skipped fasts and opens a day from the keyboard', async () => {
+    const now = new Date()
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-10`
+    const onDateClick = vi.fn()
+    await renderCalendar({
+      fastingData: { [date]: { date, is_fasting: false, skipped: true, fast_type: 'weekly_sunnah' } },
+      healthDates: new Set([date]),
+      loading: false,
+      onDateClick,
+    })
+
+    expect(screen.getByRole('button', { name: 'Skipped 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Weekly Sunnah 0' })).toBeInTheDocument()
+
+    screen.getByRole('button', { name: /10, Skipped: view health data/ }).focus()
+    await userEvent.keyboard('{Enter}')
+    expect(onDateClick).toHaveBeenCalledWith(date)
   })
 })

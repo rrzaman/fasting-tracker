@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from 'react-oidc-context'
 import { fetchOverrides } from './api'
 import './App.css'
@@ -6,14 +6,28 @@ import CrescentMoon from './components/CrescentMoon'
 import DemoBanner from './components/DemoBanner'
 import ErrorBoundary from './components/ErrorBoundary'
 import FastingCalendar from './components/FastingCalendar'
-import HealthTrends from './components/HealthTrends'
+import LoadingSkeleton from './components/LoadingSkeleton'
 import Settings from './components/Settings'
 import AuroraBackground from './components/AuroraBackground'
 import StarCanvas from './components/StarCanvas'
+import { cognitoConfig } from './cognitoConfig'
 import { demoFastingData, demoHealthData } from './demoData'
 import { useDashboardData } from './hooks/useDashboardData'
 
+// Recharts is most of the bundle, so load it only when the tab opens.
+const HealthTrends = lazy(() => import('./components/HealthTrends'))
+
 const TABS = ['calendar', 'health', 'settings']
+
+function LoadError({ message, onRetry }) {
+  return (
+    <div role="alert" style={{ textAlign: 'center', padding: '2rem' }}>
+      <h2 style={{ color: 'var(--prohibited)' }}>Error Loading Data</h2>
+      <p style={{ margin: '0.75rem 0 1.25rem' }}>{message}</p>
+      <button className="badge badge--extra" onClick={onRetry}>Try again</button>
+    </div>
+  )
+}
 
 function App() {
   const isLowPower = navigator.hardwareConcurrency <= 4
@@ -25,10 +39,18 @@ function App() {
   const tabRefs = useRef([])
   const [indicator, setIndicator] = useState({ left: 0, width: 0, ready: false })
 
+  const showDashboard = isDemoMode || (auth.isAuthenticated && !auth.isLoading)
+
+  // showDashboard: the tabs don't exist until the login screen is gone.
   useLayoutEffect(() => {
-    const el = tabRefs.current[TABS.indexOf(activeTab)]
-    if (el) setIndicator({ left: el.offsetLeft, width: el.offsetWidth, ready: true })
-  }, [activeTab])
+    const update = () => {
+      const el = tabRefs.current[TABS.indexOf(activeTab)]
+      if (el) setIndicator({ left: el.offsetLeft, width: el.offsetWidth, ready: true })
+    }
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [activeTab, showDashboard])
 
   const token = auth.user?.id_token
   const realData = useDashboardData(isDemoMode, token)
@@ -43,8 +65,7 @@ function App() {
   }, [isDemoMode, token])
 
   const effectiveFastingData = useMemo(() => {
-    if (isDemoMode) return demoFastingData
-    const merged = { ...realData.fastingData }
+    const merged = { ...(isDemoMode ? demoFastingData : realData.fastingData) }
     Object.entries(overrides).forEach(([date, isExtra]) => {
       if (isExtra) {
         // Extra fast — add as extra fast type
@@ -143,7 +164,9 @@ function App() {
   const healthData = isDemoMode ? demoHealthData : realData.healthData
   const loadingFasting = isDemoMode ? false : realData.loadingFasting
   const loadingHealth = isDemoMode ? false : realData.loadingHealth
-  const error = isDemoMode ? null : realData.error
+  const fastingError = isDemoMode ? null : realData.fastingError
+  // Without the calendar every day would be charted as non-fasting.
+  const healthError = isDemoMode ? null : (realData.healthError ?? realData.fastingError)
 
   // Extract a Set of dates that have health data to validate calendar clicks
   const healthDates = new Set((healthData || []).map(d => d.date))
@@ -154,13 +177,13 @@ function App() {
       {!isLowPower && <AuroraBackground />}
 
       {isDemoMode && (
-        <DemoBanner onExit={() => setIsDemoMode(false)} />
+        <DemoBanner onExit={() => { setIsDemoMode(false); setOverrides({}) }} />
       )}
       <main>
         <div>
-          <header style={{ textAlign: 'center', padding: '3rem 0 2rem' }}>
+          <header className="app-header">
             <CrescentMoon />
-            <p style={{
+            <p lang="ar" dir="rtl" style={{
               color: 'var(--emerald-light)',
               fontFamily: "'Amiri', serif",
               fontSize: '1.1rem',
@@ -194,6 +217,7 @@ function App() {
                 key={tab}
                 ref={el => { tabRefs.current[i] = el }}
                 className={`tab ${activeTab === tab ? 'tab--active' : ''}`}
+                aria-current={activeTab === tab ? 'page' : undefined}
                 onClick={() => setActiveTab(tab)}
               >
                 {tab}
@@ -205,25 +229,23 @@ function App() {
             />
           </nav>
 
-          {error ? (
-            <div className="card card--error" style={{ textAlign: 'center', padding: '3rem' }}>
-              <h2 style={{ color: 'var(--prohibited)' }}>Error Loading Data</h2>
-              <p>{error}</p>
-            </div>
-          ) : (
             <div className="card card--glow glassmorphism">
               {activeTab === 'calendar' && (
                 <ErrorBoundary tabName="calendar">
                   <div key="calendar" className="tab-content">
-                    <FastingCalendar
-                      fastingData={effectiveFastingData}
-                      healthDates={healthDates}
-                      loading={loadingFasting}
-                      onDateClick={(date) => {
-                        setFocusDate(date);
-                        setActiveTab('health');
-                      }}
-                    />
+                    {fastingError ? (
+                      <LoadError message={fastingError} onRetry={realData.reloadFasting} />
+                    ) : (
+                      <FastingCalendar
+                        fastingData={effectiveFastingData}
+                        healthDates={healthDates}
+                        loading={loadingFasting}
+                        onDateClick={(date) => {
+                          setFocusDate(date);
+                          setActiveTab('health');
+                        }}
+                      />
+                    )}
                   </div>
                 </ErrorBoundary>
               )}
@@ -231,13 +253,22 @@ function App() {
                 <ErrorBoundary tabName="health">
                   <div key="health" className="tab-content">
                     <h2 style={{ marginBottom: '1.5rem' }}>Health Trends</h2>
-                    <HealthTrends
-                      healthData={healthData}
-                      fastingData={effectiveFastingData}
-                      loading={loadingHealth}
-                      focusDate={focusDate}
-                      clearFocus={() => setFocusDate(null)}
-                    />
+                    {healthError ? (
+                      <LoadError message={healthError} onRetry={() => {
+                        if (realData.healthError) realData.reloadHealth()
+                        if (realData.fastingError) realData.reloadFasting()
+                      }} />
+                    ) : (
+                      <Suspense fallback={<LoadingSkeleton variant="healthTrends" />}>
+                        <HealthTrends
+                          healthData={healthData}
+                          fastingData={effectiveFastingData}
+                          loading={loadingHealth}
+                          focusDate={focusDate}
+                          clearFocus={() => setFocusDate(null)}
+                        />
+                      </Suspense>
+                    )}
                   </div>
                 </ErrorBoundary>
               )}
@@ -251,12 +282,18 @@ function App() {
                       token={token}
                       overrides={overrides}
                       onOverridesChange={setOverrides}
-                      onSignOut={() => auth.signoutRedirect()} />
+                      onOverrideRemoved={realData.reloadFasting}
+                      // Cognito's logout endpoint needs these two and ignores the standard OIDC names.
+                      onSignOut={() => auth.signoutRedirect({
+                        extraQueryParams: {
+                          client_id: cognitoConfig.client_id,
+                          logout_uri: window.location.origin,
+                        },
+                      })} />
                   </div>
                 </ErrorBoundary>
               )}
             </div>
-          )}
         </div>
       </main>
     </>

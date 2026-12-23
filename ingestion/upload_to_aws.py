@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from decimal import Decimal
 
 import boto3
@@ -58,14 +59,15 @@ if __name__ == "__main__":  # pragma: no cover
     health_csv = os.path.join("data", "health_summary.csv")
     fasting_csv = os.path.join("data", "fasting_calendar.csv")
 
-    print("Uploading CSVs to S3...")
+    print("Uploading health data...")
     upload_csv_to_s3(health_csv, "health_summary.csv")
-    upload_csv_to_s3(fasting_csv, "fasting_calendar.csv")
-
-    print("\nUploading health data to DynamoDB...")
     upload_items_to_dynamodb(read_csv_records(health_csv), HEALTH_TABLE)
 
-    print("\nUploading fasting calendar to DynamoDB...")
-    upload_items_to_dynamodb(read_csv_records(fasting_csv), FASTING_TABLE)
+    # The reminder Lambda keeps the live calendar up to date, so a routine health
+    # refresh must not overwrite it with an old local copy.
+    if "--health-only" not in sys.argv:
+        print("\nUploading fasting calendar...")
+        upload_csv_to_s3(fasting_csv, "fasting_calendar.csv")
+        upload_items_to_dynamodb(read_csv_records(fasting_csv), FASTING_TABLE)
 
     print("\nAll done!")

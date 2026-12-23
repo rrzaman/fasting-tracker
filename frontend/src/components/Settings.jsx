@@ -86,7 +86,7 @@ function DataStatus({ healthData }) {
     )
 }
 
-function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fastingData }) {
+function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, onOverrideRemoved, fastingData }) {
     const [selectedDate, setSelectedDate] = useState('')
     const [feedback, setFeedback] = useState(null)
     const [saveError, setSaveError] = useState(null)
@@ -129,6 +129,9 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fas
             delete next[date]
             return next
         })
+        // The server already merged this override into the calendar, so fetch it
+        // again to get the day's original fast back.
+        if (!isDemoMode) onOverrideRemoved?.()
     }
 
     const sortedOverrides = Object.entries(overrides)
@@ -165,6 +168,7 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fas
             <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
                 <input
                     type="date"
+                    aria-label="Date to override"
                     value={selectedDate}
                     onChange={e => setSelectedDate(e.target.value)}
                     style={{
@@ -272,7 +276,8 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fas
                                     <button
                                         onClick={() => handleOverride(date, !didFast)}
                                         style={{ ...iconBtnStyle, color: 'var(--text-secondary)' }}
-                                        title="Toggle"
+                                        title={didFast ? 'Change to skipped' : 'Change to extra fast'}
+                                        aria-label={`Change ${date} to ${didFast ? 'skipped' : 'extra fast'}`}
                                     >
                                         ⇄
                                     </button>
@@ -280,6 +285,7 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fas
                                         onClick={() => handleRemove(date)}
                                         style={{ ...iconBtnStyle, color: '#f87171' }}
                                         title="Remove"
+                                        aria-label={`Remove override for ${date}`}
                                     >
                                         ×
                                     </button>
@@ -293,7 +299,7 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, fas
     )
 }
 
-function NotificationRecipients({ recipients, onSignOut, isDemoMode }) {
+function NotificationRecipients({ recipients, unavailable, onSignOut, isDemoMode }) {
     const [isExpanded, setIsExpanded] = useState(false)
     const MAX_VISIBLE = 2
 
@@ -315,7 +321,7 @@ function NotificationRecipients({ recipients, onSignOut, isDemoMode }) {
                     padding: '0.2rem 0.6rem',
                     fontWeight: 500,
                 }}>
-                    🟢 {recipients.length} Active
+                    {unavailable ? 'Unavailable' : `🟢 ${recipients.length} Active`}
                 </span>
             </div>
 
@@ -412,11 +418,21 @@ function NotificationRecipients({ recipients, onSignOut, isDemoMode }) {
     )
 }
 
-function SystemStatus({ status, loading }) {
+function SystemStatus({ status, loading, failed }) {
     if (loading) return (
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
             Loading system status...
         </p>
+    )
+
+    // Say so, rather than showing "Last error: None" for a status we never got.
+    if (failed) return (
+        <div>
+            <h3 style={{ color: 'var(--text-primary)', marginBottom: '1rem' }}>System Status</h3>
+            <p role="alert" style={{ color: '#f87171', fontSize: '0.85rem' }}>
+                Couldn't load system status. Reload the page to try again.
+            </p>
+        </div>
     )
 
     const horizon = status?.calendar_horizon
@@ -432,7 +448,8 @@ function SystemStatus({ status, loading }) {
 
     const formatDate = (dateStr) => {
         if (!dateStr) return 'Unknown'
-        return new Date(dateStr).toLocaleDateString('en-CA', {
+        // Without a time, Date reads UTC midnight: the evening before in Calgary.
+        return new Date(dateStr + 'T00:00:00').toLocaleDateString('en-CA', {
             month: 'long', day: 'numeric', year: 'numeric'
         })
     }
@@ -523,23 +540,27 @@ const demoStatus = () => ({
         has_error: false,
     },
     last_sms_sent: new Date(Date.now() - 86400000).toISOString().split('T')[0],
-    calendar_horizon: 83,
+    calendar_horizon: 90,
     health_data_age: 3,
     recipients: [{ name: "Rayyan" }, { name: "Simrah" }],
 })
 
 // Main Settings component
-export default function Settings({ healthData, fastingData, isDemoMode, token, overrides, onOverridesChange, onSignOut }) {
+export default function Settings({ healthData, fastingData, isDemoMode, token, overrides, onOverridesChange, onOverrideRemoved, onSignOut }) {
     // One /status call feeds both the status card and the recipients list:
     // each call scans three tables and reads CloudWatch.
     const [status, setStatus] = useState(() => isDemoMode ? demoStatus() : null)
     const [loading, setLoading] = useState(!isDemoMode)
+    const [failed, setFailed] = useState(false)
 
     useEffect(() => {
         if (isDemoMode) return
         fetchSystemStatus(token)
             .then(setStatus)
-            .catch(console.error)
+            .catch(err => {
+                console.error('Failed to load system status:', err)
+                setFailed(true)
+            })
             .finally(() => setLoading(false))
     }, [isDemoMode, token])
 
@@ -552,13 +573,15 @@ export default function Settings({ healthData, fastingData, isDemoMode, token, o
                 token={token}
                 overrides={overrides}
                 onOverridesChange={onOverridesChange}
+                onOverrideRemoved={onOverrideRemoved}
                 fastingData={fastingData}
             />
             <div style={{ height: '1px', background: 'var(--border)' }} />
-            <SystemStatus status={status} loading={loading} />
+            <SystemStatus status={status} loading={loading} failed={failed} />
             <div style={{ height: '1px', background: 'var(--border)' }} />
             <NotificationRecipients
                 recipients={status?.recipients ?? []}
+                unavailable={failed}
                 onSignOut={onSignOut}
                 isDemoMode={isDemoMode}
             />

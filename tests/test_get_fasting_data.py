@@ -197,6 +197,15 @@ class TestOverrideMerging:
         assert item["fast_type"] is None
         assert item["override"] == "skipped"
 
+    def test_skipped_override_without_a_record_is_not_a_fast(self, fasting_table, overrides_table,
+                                                             frozen_today_get_fasting_data):
+        overrides_table.put_item(
+            Item={"date": "2026-04-21", "override_type": "skipped"}
+        )
+        from lambda_function.get_fasting_data import handler
+
+        assert json.loads(handler(_event(), None)["body"])["data"] == []
+
     def test_extra_override_on_existing_record_sets_is_fasting_true(self, fasting_table,
                                                                     overrides_table,
                                                                     frozen_today_get_fasting_data):
@@ -315,7 +324,7 @@ class TestPagination:
         for i in range(5):
             overrides_table.put_item(
                 Item={"date": f"2026-04-{22+i:02d}",
-                      "override_type": "skipped"}
+                      "override_type": "extra"}
             )
 
         from lambda_function.get_fasting_data import handler

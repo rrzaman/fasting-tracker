@@ -77,15 +77,13 @@ def get_recipients() -> list[dict]:
     """
     Fetches SMS recipients from DynamoDB.
     Returns list of dicts with phone, name, lang fields.
+
+    Errors propagate: nothing has been sent yet, so failing lets Lambda retry
+    and triggers the error alarm instead of silently texting nobody.
     """
     dynamodb = boto3.resource("dynamodb")
     table = dynamodb.Table(RECIPIENTS_TABLE)  # type: ignore
-    try:
-        response = table.scan()
-        return response.get("Items", [])
-    except Exception as e:
-        print(f"Failed to fetch recipients: {e}")
-        return []
+    return table.scan().get("Items", [])
 
 
 def get_local_today() -> date:
@@ -244,21 +242,28 @@ def build_message(item: dict, lang: str = "en") -> str | None:
     if fast_type in ("dhul_hijjah_early", "arafah", "ashura", "weekly_sunnah"):
         if fast_type == "dhul_hijjah_early" and hijri_day != 1:
             return None
+        # Ashura is fasted on the 9th and 10th; only announce the first day.
+        if fast_type == "ashura" and hijri_day != 9:
+            return None
         return msgs.get(lang, msgs["en"])(fast_date)
 
     return None
 
 
-def send_sms(message: str, phone_numbers: list[str]) -> None:
+def send_sms(message: str, phone_numbers: list[str]) -> bool:
     """
     Sends an SMS message to a list of phone number via AWS SNS.
 
     Args:
         message: The text message to be sent.
         phone_numbers: List of phone numbers in E.164 format (+1xxxxxxxxxx)
+
+    Returns:
+        True if at least one number was reached.
     """
 
     sns = boto3.client("sns")
+    any_sent = False
 
     for number in phone_numbers:
         if not number:
@@ -276,9 +281,13 @@ def send_sms(message: str, phone_numbers: list[str]) -> None:
                     }
                 },
             )
-            print(f"SMS sent to {number}")
+            any_sent = True
+            print(f"SMS sent to number ending {number[-4:]}")
         except Exception as e:
-            print(f"ERROR: SMS to {number} failed: {e}")
+            # A CloudWatch metric filter counts "ERROR: SMS" lines and emails an alarm.
+            print(f"ERROR: SMS to number ending {number[-4:]} failed: {type(e).__name__}")
+
+    return any_sent
 
 
 def get_latest_date(table_name: str) -> date | None:
@@ -332,13 +341,14 @@ def check_health_data_lag(rayyan_number: str) -> None:
 
     days_since = (get_local_today() - latest).days
 
-    if days_since > 14:
+    if days_since > 14 and not already_sent_today("health_data_lag"):
         message = (
             f"Reminder: Your health data is {days_since} days old. "
             f"Consider exporting and uploading a fresh Apple Health export."
         )
-        send_sms(message, [rayyan_number])
-        print(f"Health data upload reminder sent. Latest data: {latest}")
+        if send_sms(message, [rayyan_number]):
+            log_reminder_sent("health_data_lag")
+            print(f"Health data upload reminder sent. Latest data: {latest}")
 
 
 def check_calendar_horizon() -> None:
@@ -380,9 +390,9 @@ def handler(event: dict, context: object) -> None:
     if event.get("test_message"):
         test_item = event["test_message"]
         for recipient in recipients:
-            if not recipient["phone"]:
+            if not recipient.get("phone"):
                 continue
-            message = build_message(test_item, lang=recipient["lang"])
+            message = build_message(test_item, lang=recipient.get("lang", "en"))
             if message:
                 test_message = f"[TEST] {message}"
                 send_sms(test_message, [recipient["phone"]])
@@ -394,6 +404,7 @@ def handler(event: dict, context: object) -> None:
     print(f"Found {len(upcoming)} upcoming fasting days.")
     rayyan = next((r for r in recipients if r.get("name") == "Rayyan"), None)
     rayyan_number = rayyan.get("phone") if rayyan else None
+    unreached = []
 
     for item in upcoming:
         fast_type = item.get("fast_type", "unknown")
@@ -402,22 +413,30 @@ def handler(event: dict, context: object) -> None:
             print(f"Reminder already sent today for {fast_type} — skipping.")
             continue
 
-        messages_sent = False
+        attempted = messages_sent = False
         for recipient in recipients:
-            if not recipient["phone"]:
+            # Recipients are typed into DynamoDB by hand, so fields may be missing.
+            if not recipient.get("phone"):
                 continue
-            message = build_message(item, lang=recipient["lang"])
+            message = build_message(item, lang=recipient.get("lang", "en"))
             if message:
-                send_sms(message, [recipient["phone"]])
-                messages_sent = True
+                attempted = True
+                if send_sms(message, [recipient["phone"]]):
+                    messages_sent = True
 
         if messages_sent:
             log_reminder_sent(fast_type)
             print(f"Reminder logged for {fast_type}")
+        elif attempted:
+            unreached.append(fast_type)
 
     if rayyan_number:
         check_health_data_lag(rayyan_number)
 
     check_calendar_horizon()
+
+    # Nobody got these, so a retry can't double-text anyone.
+    if unreached:
+        raise RuntimeError(f"No recipient could be texted for: {', '.join(unreached)}")
 
     print("Lambda handler complete.")

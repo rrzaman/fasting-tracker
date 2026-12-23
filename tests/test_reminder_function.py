@@ -287,12 +287,15 @@ class TestBuildMessageAshura:
             "fast_type": "ashura",
             "date": "2026-06-25",
             "hijri_month": 1,
-            "hijri_day": 10
+            "hijri_day": 9
         }
 
         result = build_message(item)
         assert result is not None
         assert "Ashura" in result
+
+        # The 10th is the second day, so "begins tomorrow" would be wrong.
+        assert build_message({**item, "hijri_day": 10}) is None
 
 
 class TestBuildMessageWeeklySunnah:
@@ -424,18 +427,17 @@ class TestGetRecipients:
 
 
 class TestGetRecipientsException:
-    """get_recipients exception handling."""
+    """A failed lookup must surface, not look like an empty recipient list."""
 
     @patch("lambda_function.reminder_function.boto3.resource")
-    def test_returns_empty_list_on_exception(self, mock_resource):
+    def test_raises_so_lambda_retries(self, mock_resource):
         mock_table = MagicMock()
         mock_table.scan.side_effect = Exception("DynamoDB error")
         mock_resource.return_value.Table.return_value = mock_table
 
         from lambda_function.reminder_function import get_recipients
-        result = get_recipients()
-
-        assert result == []
+        with pytest.raises(Exception, match="DynamoDB error"):
+            get_recipients()
 
 
 # ===========================================================================
@@ -740,10 +742,16 @@ class TestSendSmsFailure:
         mock_client.return_value = sns
         from lambda_function.reminder_function import send_sms
 
-        send_sms("Hello", ["+15550001111", "+15550002222"])  # must not raise
+        # Must not raise, and one success counts as sent.
+        assert send_sms("Hello", ["+15550001111", "+15550002222"]) is True
 
         assert sns.publish.call_count == 2
-        assert "ERROR: SMS to +15550001111 failed" in capsys.readouterr().out
+        out = capsys.readouterr().out
+        assert "ERROR: SMS to number ending 1111 failed" in out
+        assert "555000" not in out  # full numbers stay out of the logs
+
+        sns.publish.side_effect = Exception("SNS down")
+        assert send_sms("Hello", ["+15550001111"]) is False
 
 
 class TestGetLatestDate:
@@ -777,7 +785,8 @@ class TestCheckHealthDataLag:
     @patch("lambda_function.reminder_function.send_sms")
     @patch("lambda_function.reminder_function.get_latest_date")
     @patch("lambda_function.reminder_function.get_local_today")
-    def test_sends_reminder_when_data_is_stale(self, mock_today, mock_latest, mock_send):
+    def test_sends_reminder_when_data_is_stale(self, mock_today, mock_latest, mock_send,
+                                               reminder_log_table):
         mock_today.return_value = date(2026, 5, 1)
         mock_latest.return_value = date(2026, 4, 10)  # 21 days old
         from lambda_function.reminder_function import check_health_data_lag
@@ -788,6 +797,10 @@ class TestCheckHealthDataLag:
         call_args = mock_send.call_args
         assert "21 days old" in call_args[0][0]
         assert call_args[0][1] == ["+15550001111"]
+
+        # A Lambda retry the same night must not text again.
+        check_health_data_lag("+15550001111")
+        mock_send.assert_called_once()
 
     @patch("lambda_function.reminder_function.send_sms")
     @patch("lambda_function.reminder_function.get_latest_date")
@@ -1033,3 +1046,50 @@ class TestHandler:
             assert mock_send.call_count == 1
             assert "Eid al-Adha" in mock_send.call_args[0][0]
             mock_log.assert_called_once_with("prohibited")
+
+
+class TestHandlerDelivery:
+    """What handler does when recipients are incomplete or SMS fails."""
+
+    @pytest.fixture
+    def tomorrow_fast(self, fasting_table, health_table, recipients_table, reminder_log_table,
+                      frozen_today_reminder, monkeypatch):
+        from lambda_function import reminder_function
+        monkeypatch.setattr(reminder_function, "check_calendar_horizon", lambda: None)
+        fasting_table.put_item(
+            Item={"date": "2026-05-02", "is_fasting": True, "fast_type": "weekly_sunnah",
+                  "hijri_month": 10, "hijri_day": 20}
+        )
+        return recipients_table
+
+    @patch("lambda_function.reminder_function.send_sms", return_value=True)
+    def test_missing_lang_falls_back_to_english(self, mock_send, tomorrow_fast, reminder_log_table):
+        tomorrow_fast.put_item(Item={"phone": "+15550001111", "name": "A"})
+        from lambda_function.reminder_function import handler
+
+        handler({}, None)
+
+        assert "Sunnah fast day" in mock_send.call_args[0][0]
+        assert reminder_log_table.scan()["Count"] == 1
+
+    @patch("lambda_function.reminder_function.send_sms", return_value=False)
+    def test_raises_and_does_not_log_when_nobody_is_reached(self, mock_send, tomorrow_fast,
+                                                            reminder_log_table):
+        tomorrow_fast.put_item(Item={"phone": "+15550001111", "name": "A", "lang": "en"})
+        from lambda_function.reminder_function import handler
+
+        with pytest.raises(RuntimeError, match="weekly_sunnah"):
+            handler({}, None)
+
+        assert reminder_log_table.scan()["Count"] == 0
+
+    @patch("lambda_function.reminder_function.send_sms", side_effect=[True, False])
+    def test_partial_failure_is_logged_and_not_retried(self, mock_send, tomorrow_fast,
+                                                       reminder_log_table):
+        tomorrow_fast.put_item(Item={"phone": "+15550001111", "name": "A", "lang": "en"})
+        tomorrow_fast.put_item(Item={"phone": "+15550002222", "name": "B", "lang": "en"})
+        from lambda_function.reminder_function import handler
+
+        handler({}, None)  # must not raise: a retry would re-text the first number
+
+        assert reminder_log_table.scan()["Count"] == 1

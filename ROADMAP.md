@@ -40,7 +40,7 @@
 ## Planned — Near Term
 
 - Custom Cognito login page
-- Mobile responsive design
+- Visual redesign (phone layout works; the look is due an overhaul)
 - Deeper health analytics — HRV, sleep stage breakdown, fasting hours (Fajr to Maghrib)
 - Expanded frontend test coverage (Settings tab, calendar interaction, override flows)
 
@@ -57,6 +57,7 @@
     but can be scoped by resource (e.g. `iam:*Role*` limited to `fasting-tracker-*`
     rather than `IAMFullAccess`). Derive the real action set from CloudTrail after
     a full `apply` rather than guessing.
+- Split the shared Lambda role so the read-only API functions cannot send SMS or edit recipients
 - Enable MFA on the root account; confirm root holds no access keys.
 - Revisit whether `aws login` (console-session credentials) can replace the static
   access key once it supports plain IAM users — it failed with HTTP 400 for this
@@ -77,4 +78,4 @@
 - Apple Health requires manual export every ~2 weeks
 - DynamoDB not optimal for complex analytical queries (see ADR-012)
 - Weekly aggregation in Health Trends flags weeks containing any fasting day as a fasting week — majority-threshold fix planned
-- Sleep data calculation uses sum of REM + Core + Deep stages; InBed time excluded intentionally
+- Sleep is the sum of REM + Core + Deep + unspecified sleep; InBed time excluded intentionally

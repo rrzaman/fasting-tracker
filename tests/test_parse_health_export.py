@@ -341,3 +341,25 @@ class TestSleepMissingDates:
         path.write_text(xml)
         df = parse_health_export(str(path))
         assert df.empty
+
+
+class TestUnspecifiedSleep:
+    """Sleep the Watch could not stage still counts toward the night's total."""
+
+    def test_unspecified_sleep_is_added(self, tmp_path):
+        xml = '''<?xml version="1.0" encoding="UTF-8"?>
+<HealthData locale="en_CA">
+    <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch"
+            value="HKCategoryValueSleepAnalysisAsleepCore"
+            startDate="2026-04-01 23:00:00 -0600"
+            endDate="2026-04-02 02:00:00 -0600"/>
+    <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch"
+            value="HKCategoryValueSleepAnalysisAsleepUnspecified"
+            startDate="2026-04-02 02:00:00 -0600"
+            endDate="2026-04-02 06:00:00 -0600"/>
+</HealthData>'''
+        path = tmp_path / "test.xml"
+        path.write_text(xml)
+        summary = summarize_by_day(parse_health_export(str(path)))
+        assert summary.to_dict("records") == [
+            {"date": "2026-04-02", "metric": "sleep", "value": 7.0}]
