@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
-import LoadingSkeleton from './LoadingSkeleton'
+import { useState } from 'react'
 import { useSwipeable } from 'react-swipeable'
-
 import { FAST_CLASSES, FAST_LABELS, CELEBRATION_LABELS } from '../constants'
+import { toHijri } from '../lib/hijri'
+import LoadingSkeleton from './LoadingSkeleton'
 
 const HIJRI_MONTHS = {
   1: "Muharram",
@@ -43,45 +43,6 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ]
 
-const hijriCache = {};
-
-async function fetchHijriMonth(year, month) {
-  const cacheKey = `${year}-${month}`;
-  if (hijriCache[cacheKey]) return hijriCache[cacheKey];
-
-  try {
-    const res = await fetch(`https://api.aladhan.com/v1/gToHCalendar/${month}/${year}`)
-    const data = await res.json()
-    const hijriMap = {}
-    const monthNames = new Set()
-    const years = new Set()
-
-    if (data.data && Array.isArray(data.data)) {
-      data.data.forEach(item => {
-        const gDate = item.gregorian.date.split('-')
-        const dateStr = `${gDate[2]}-${gDate[1]}-${gDate[0]}`
-        hijriMap[dateStr] = item.hijri.day
-
-        // Use our Python dictionary mapping
-        const properMonthName = HIJRI_MONTHS[item.hijri.month.number]
-        if (properMonthName) monthNames.add(properMonthName)
-        years.add(item.hijri.year)
-      })
-    }
-
-    const result = {
-      dates: hijriMap,
-      months: Array.from(monthNames),
-      years: Array.from(years)
-    };
-
-    hijriCache[cacheKey] = result;
-    return result;
-  } catch {
-    return { dates: {}, months: [], years: [] }
-  }
-}
-
 // What a day shows as: its fast type, 'skipped', 'prohibited', or null.
 function displayType(record) {
   if (record?.is_fasting) return record.fast_type
@@ -95,9 +56,6 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
   const [month, setMonth] = useState(today.getMonth())
   const [hoveredDay, setHoveredDay] = useState(null)
   const [highlightedType, setHighlightedType] = useState(null)
-  const [hijriDates, setHijriDates] = useState({})
-  const [hijriHeader, setHijriHeader] = useState('')
-  const [isLoadingHijri, setIsLoadingHijri] = useState(false)
   const [tooltipType, setTooltipType] = useState(null)
   const [tooltipCelebration, setTooltipCelebration] = useState(null)
 
@@ -122,54 +80,24 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
     trackMouse: false
   })
 
-  useEffect(() => {
-    let stale = false  // a slow response for a month already navigated away from
-    const fetchAll = async () => {
-      setIsLoadingHijri(true)
-
-      const prevM = month === 0 ? 12 : month
-      const prevY = month === 0 ? year - 1 : year
-      const currM = month + 1
-      const currY = year
-      const nextM = month === 11 ? 1 : month + 2
-      const nextY = month === 11 ? year + 1 : year
-
-      const [prevData, currData, nextData] = await Promise.all([
-        fetchHijriMonth(prevY, prevM),
-        fetchHijriMonth(currY, currM),
-        fetchHijriMonth(nextY, nextM)
-      ])
-
-      if (stale) return
-      setHijriDates({ ...prevData.dates, ...currData.dates, ...nextData.dates })
-
-      if (currData.months.length > 0) {
-        setHijriHeader(`${currData.months.join(' - ')} ${currData.years.join(' - ')}`)
-      } else {
-        setHijriHeader('')
-      }
-
-      setIsLoadingHijri(false)
-    }
-    fetchAll()
-    return () => { stale = true }
-  }, [year, month])
-
   // Hover a badge, or pick a legend entry (the way in for touch and keyboard).
   const describedType = tooltipType ?? highlightedType
-  const currentMonthCounts = {}
 
   if (loading) return <LoadingSkeleton variant="fastingCalendar" />
 
-
-  Object.keys(FAST_LABELS).forEach(type => {
-    currentMonthCounts[type] = 0
-  })
+  const currentMonthCounts = Object.fromEntries(Object.keys(FAST_LABELS).map(type => [type, 0]))
+  const hijriMonths = new Set()  // a Gregorian month spans two or three
+  const hijriYears = new Set()
+  let hasSchedule = false
 
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
     const type = displayType(fastingData[dateStr])
     if (type) currentMonthCounts[type] += 1
+    if (fastingData[dateStr]) hasSchedule = true
+    const hijri = toHijri(dateStr)
+    hijriMonths.add(HIJRI_MONTHS[hijri.month])
+    hijriYears.add(hijri.year)
   }
 
   const cells = []
@@ -205,7 +133,7 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
             fontFamily: 'var(--font-body)',
             letterSpacing: '0.05em'
           }}>
-            {isLoadingHijri ? '...' : hijriHeader}
+            {[...hijriMonths].join(' - ')} {[...hijriYears].join(' - ')}
           </div>
         </div>
         <button onClick={nextMonth} aria-label="Next month" style={navBtnStyle}>›</button>
@@ -231,7 +159,6 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
           const fastLabel = type === 'prohibited'
             ? (CELEBRATION_LABELS[record.celebration_type] ?? FAST_LABELS.prohibited)
             : FAST_LABELS[type]
-          const hijriDay = hijriDates[dateStr]
 
           // Visual distinction logic
           const isHighlighted = highlightedType !== null;
@@ -284,13 +211,9 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
               </span>
 
               {/* Hijri day number */}
-              {isLoadingHijri ? (
-                <span style={{ fontSize: '0.65rem', color: 'var(--text-hijri)', marginTop: '2px', opacity: textOpacity }}>...</span>
-              ) : hijriDay ? (
-                <span style={{ fontSize: '0.65rem', color: 'var(--text-hijri)', marginTop: '2px', opacity: textOpacity }}>
-                  {hijriDay}
-                </span>
-              ) : null}
+              <span style={{ fontSize: '0.65rem', color: 'var(--text-hijri)', marginTop: '2px', opacity: textOpacity }}>
+                {toHijri(dateStr).day}
+              </span>
 
               {/* Fast type badge */}
               {fastClass && (
@@ -317,6 +240,12 @@ export default function FastingCalendar({ fastingData, healthDates, loading, onD
           )
         })}
       </div>
+
+      {!hasSchedule && (
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: '1rem', textAlign: 'center' }}>
+          No fasting schedule for this month. It covers the past year and about two months ahead.
+        </p>
+      )}
 
       {/* Legend */}
       <div style={{

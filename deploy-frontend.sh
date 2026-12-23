@@ -24,8 +24,9 @@ for f in dist/assets/*.css; do
         --content-type "text/css"
 done
 
+# Browsers always revalidate; CloudFront keeps a copy until the invalidation below.
 aws s3 cp dist/index.html s3://fasting-tracker-frontend/index.html \
-    --cache-control "no-cache" \
+    --cache-control "public,max-age=0,s-maxage=31536000,must-revalidate" \
     --content-type "text/html; charset=utf-8"
 
 aws s3 sync dist/ s3://fasting-tracker-frontend/ \

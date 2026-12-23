@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createOverride, deleteOverride, fetchSystemStatus, updateOverride } from '../api'
 
-function DataStatus({ healthData }) {
+function DataStatus({ healthData, loading, failed }) {
     // Dynamically calculate the last upload date from the health dataset
     const today = new Date()
     const todayStr = today.toISOString().split('T')[0]
@@ -15,7 +15,7 @@ function DataStatus({ healthData }) {
                 Health Data Status
             </h3>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                No health data uploaded yet.
+                {loading ? 'Loading...' : failed ? "Couldn't load your health data." : 'No health data uploaded yet.'}
             </p>
         </div>
     )
@@ -86,7 +86,7 @@ function DataStatus({ healthData }) {
     )
 }
 
-function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, onOverrideRemoved, fastingData }) {
+function FastingOverrides({ isDemoMode, token, overrides, overridesFailed, onOverridesChange, onScheduleChanged, fastingData }) {
     const [selectedDate, setSelectedDate] = useState('')
     const [feedback, setFeedback] = useState(null)
     const [saveError, setSaveError] = useState(null)
@@ -94,10 +94,11 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, onO
 
     const handleOverride = async (date, didFast) => {
         setSaveError(null)
+        const isChange = overrides[date] !== undefined
         if (!isDemoMode) {
             try {
                 const type = didFast ? 'extra' : 'skipped'
-                if (overrides[date] !== undefined) {
+                if (isChange) {
                     await updateOverride(token, date, type)
                 } else {
                     await createOverride(token, date, type)
@@ -109,8 +110,11 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, onO
             }
         }
         onOverridesChange(prev => ({ ...prev, [date]: didFast }))
-        setFeedback({ date, didFast })
-        setTimeout(() => setFeedback(null), 3000)
+        // The calendar we hold has lost a skipped day's original fast type.
+        if (isChange && !isDemoMode) onScheduleChanged?.()
+        const message = { date, didFast }
+        setFeedback(message)
+        setTimeout(() => setFeedback(current => current === message ? null : current), 3000)
     }
 
     const handleRemove = async (date) => {
@@ -131,7 +135,7 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, onO
         })
         // The server already merged this override into the calendar, so fetch it
         // again to get the day's original fast back.
-        if (!isDemoMode) onOverrideRemoved?.()
+        if (!isDemoMode) onScheduleChanged?.()
     }
 
     const sortedOverrides = Object.entries(overrides)
@@ -239,7 +243,12 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, onO
             )}
 
             {/* Override list */}
-            {recentOverrides.length === 0 ? (
+            {overridesFailed && (
+                <p role="alert" style={{ color: '#f87171', fontSize: '0.8rem', marginBottom: '0.5rem' }}>
+                    Couldn't load your saved overrides. Reload the page to try again.
+                </p>
+            )}
+            {recentOverrides.length === 0 ? !overridesFailed && (
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>
                     No overrides in the last 90 days.
                 </p>
@@ -273,14 +282,17 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, onO
                                     </span>
                                 </div>
                                 <div style={{ display: 'flex', gap: '0.4rem' }}>
-                                    <button
-                                        onClick={() => handleOverride(date, !didFast)}
-                                        style={{ ...iconBtnStyle, color: 'var(--text-secondary)' }}
-                                        title={didFast ? 'Change to skipped' : 'Change to extra fast'}
-                                        aria-label={`Change ${date} to ${didFast ? 'skipped' : 'extra fast'}`}
-                                    >
-                                        ⇄
-                                    </button>
+                                    {/* An extra fast with nothing scheduled that day can't be "skipped", only removed. */}
+                                    {fastingData?.[date]?.fast_type !== 'extra' && (
+                                        <button
+                                            onClick={() => handleOverride(date, !didFast)}
+                                            style={{ ...iconBtnStyle, color: 'var(--text-secondary)' }}
+                                            title={didFast ? 'Change to skipped' : 'Change to fasted'}
+                                            aria-label={`Change ${date} to ${didFast ? 'skipped' : 'fasted'}`}
+                                        >
+                                            ⇄
+                                        </button>
+                                    )}
                                     <button
                                         onClick={() => handleRemove(date)}
                                         style={{ ...iconBtnStyle, color: '#f87171' }}
@@ -299,7 +311,7 @@ function FastingOverrides({ isDemoMode, token, overrides, onOverridesChange, onO
     )
 }
 
-function NotificationRecipients({ recipients, unavailable, onSignOut, isDemoMode }) {
+function NotificationRecipients({ recipients, loading, unavailable, onSignOut, isDemoMode }) {
     const [isExpanded, setIsExpanded] = useState(false)
     const MAX_VISIBLE = 2
 
@@ -321,7 +333,7 @@ function NotificationRecipients({ recipients, unavailable, onSignOut, isDemoMode
                     padding: '0.2rem 0.6rem',
                     fontWeight: 500,
                 }}>
-                    {unavailable ? 'Unavailable' : `🟢 ${recipients.length} Active`}
+                    {loading ? 'Loading...' : unavailable ? 'Unavailable' : `🟢 ${recipients.length} Active`}
                 </span>
             </div>
 
@@ -331,9 +343,10 @@ function NotificationRecipients({ recipients, unavailable, onSignOut, isDemoMode
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' }}>
-                {visibleRecipients.map(({ name }) => (
+                {/* Typed into DynamoDB by hand, so a name can be missing or repeated. */}
+                {visibleRecipients.map(({ name }, i) => (
                     <div
-                        key={name}
+                        key={i}
                         style={{
                             alignItems: 'center',
                             background: 'var(--bg-secondary)',
@@ -357,10 +370,10 @@ function NotificationRecipients({ recipients, unavailable, onSignOut, isDemoMode
                             justifyContent: 'center',
                             minWidth: '32px',
                         }}>
-                            {name[0]}
+                            {name?.[0] ?? '?'}
                         </div>
                         <div>
-                            <p style={{ color: 'var(--text-primary)', fontSize: '0.85rem' }}>{name}</p>
+                            <p style={{ color: 'var(--text-primary)', fontSize: '0.85rem' }}>{name || 'Unnamed'}</p>
                         </div>
                         <span style={{
                             color: 'var(--emerald-light)',
@@ -440,10 +453,13 @@ function SystemStatus({ status, loading, failed }) {
     const lastRun = status?.last_reminder_run
     const lastSMS = status?.last_sms_sent
 
-    const horizonColor = horizon > 30 ? 'var(--emerald-light)'
+    const horizonColor = horizon == null ? 'var(--text-muted)'
+        : horizon > 30 ? 'var(--emerald-light)'
         : horizon > 14 ? '#fcd34d' : '#f87171'
-    const healthColor = healthAge < 7 ? 'var(--emerald-light)'
-        : healthAge < 14 ? '#fcd34d' : '#f87171'
+    // Same cut-offs as the Health Data Status card above.
+    const healthColor = healthAge == null ? 'var(--text-muted)'
+        : healthAge <= 7 ? 'var(--emerald-light)'
+        : healthAge <= 14 ? '#fcd34d' : '#f87171'
     const runColor = lastRun?.has_error ? '#f87171' : 'var(--emerald-light)'
 
     const formatDate = (dateStr) => {
@@ -542,11 +558,11 @@ const demoStatus = () => ({
     last_sms_sent: new Date(Date.now() - 86400000).toISOString().split('T')[0],
     calendar_horizon: 90,
     health_data_age: 3,
-    recipients: [{ name: "Rayyan" }, { name: "Simrah" }],
+    recipients: [{ name: "Yusuf" }, { name: "Maryam" }],
 })
 
 // Main Settings component
-export default function Settings({ healthData, fastingData, isDemoMode, token, overrides, onOverridesChange, onOverrideRemoved, onSignOut }) {
+export default function Settings({ healthData, loadingHealth, healthFailed, fastingData, isDemoMode, token, overrides, overridesFailed, onOverridesChange, onScheduleChanged, onSignOut }) {
     // One /status call feeds both the status card and the recipients list:
     // each call scans three tables and reads CloudWatch.
     const [status, setStatus] = useState(() => isDemoMode ? demoStatus() : null)
@@ -556,7 +572,7 @@ export default function Settings({ healthData, fastingData, isDemoMode, token, o
     useEffect(() => {
         if (isDemoMode) return
         fetchSystemStatus(token)
-            .then(setStatus)
+            .then(data => { setStatus(data); setFailed(false) })
             .catch(err => {
                 console.error('Failed to load system status:', err)
                 setFailed(true)
@@ -566,14 +582,15 @@ export default function Settings({ healthData, fastingData, isDemoMode, token, o
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-            <DataStatus healthData={healthData} />
+            <DataStatus healthData={healthData} loading={loadingHealth} failed={healthFailed} />
             <div style={{ height: '1px', background: 'var(--border)' }} />
             <FastingOverrides
                 isDemoMode={isDemoMode}
                 token={token}
                 overrides={overrides}
+                overridesFailed={overridesFailed}
                 onOverridesChange={onOverridesChange}
-                onOverrideRemoved={onOverrideRemoved}
+                onScheduleChanged={onScheduleChanged}
                 fastingData={fastingData}
             />
             <div style={{ height: '1px', background: 'var(--border)' }} />
@@ -581,6 +598,7 @@ export default function Settings({ healthData, fastingData, isDemoMode, token, o
             <div style={{ height: '1px', background: 'var(--border)' }} />
             <NotificationRecipients
                 recipients={status?.recipients ?? []}
+                loading={loading}
                 unavailable={failed}
                 onSignOut={onSignOut}
                 isDemoMode={isDemoMode}

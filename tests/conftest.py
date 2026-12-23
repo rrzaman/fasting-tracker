@@ -39,6 +39,15 @@ def aws_env(monkeypatch):
     monkeypatch.setenv("AWS_SESSION_TOKEN", "testing")
 
 
+@pytest.fixture(autouse=True)
+def fresh_dynamodb_connection():
+    """The API functions keep one connection; tests must not share it."""
+    from lambda_function import (
+        get_fasting_data, get_health_data, get_system_status, manage_overrides)
+    for mod in (get_fasting_data, get_health_data, get_system_status, manage_overrides):
+        mod.get_dynamodb.cache_clear()
+
+
 @pytest.fixture
 def _aws_mock():
     """Private fixture that activates moto's mock_aws context.

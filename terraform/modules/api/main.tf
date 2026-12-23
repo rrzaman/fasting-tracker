@@ -7,7 +7,7 @@ resource "aws_apigatewayv2_api" "main" {
     allow_methods  = ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
     allow_headers  = ["content-type", "authorization"]
     expose_headers = ["*"]
-    max_age        = 300
+    max_age        = 7200 # longest Chrome allows; each preflight is an extra round trip
   }
 
   tags = {

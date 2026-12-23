@@ -34,7 +34,7 @@ describe('HealthTrends with old data', () => {
 
 describe('HealthTrends in demo mode', () => {
   it('shows the neighbour insights, the monthly chart and the Ramadan comparison', async () => {
-    const { demoFastingData, demoHealthData } = await import('../demoData')
+    const { fastingMap: demoFastingData, healthArray: demoHealthData } = (await import('../demoData')).generateDemoData()
     const { getByText, getAllByText } = render(
       <HealthTrends healthData={demoHealthData} fastingData={demoFastingData} loading={false}
         focusDate={null} clearFocus={vi.fn()} />

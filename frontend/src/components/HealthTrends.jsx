@@ -410,9 +410,10 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
         ? (arr.reduce((s, d) => s + d[activeMetric], 0) / arr.length).toFixed(1)
         : '—'
 
-    // Cheap (one pass over the days); the React Compiler memoizes it.
-    const insights = computeInsights(allRows, processedData, activeMetric)
-    const ramadan = ramadanComparisons(allRows, activeMetric)
+    const insights = useMemo(() => computeInsights(allRows, processedData, activeMetric), [allRows, processedData, activeMetric])
+    const ramadan = useMemo(() => ramadanComparisons(allRows, activeMetric), [allRows, activeMetric])
+    // Too thin to see once the bars get narrow.
+    const showGoldBorders = Boolean(focusDate) || dateRange < 180
 
     const fastingAvg = avg(fastingRows)
     const nonFastingAvg = avg(nonFastingRows)
@@ -563,7 +564,11 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
                 )}
             </div>
 
-            <ResponsiveContainer width="100%" height={300}>
+            {fastingRows.length + nonFastingRows.length === 0 ? (
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', padding: '4rem 1rem', textAlign: 'center' }}>
+                    No {metric.label.toLowerCase()} data for this period.
+                </p>
+            ) : <ResponsiveContainer width="100%" height={300}>
                 <ComposedChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                     <defs>
                         {aggregated && dateRange >= 180 && chartData.map((week, index) => {
@@ -715,7 +720,7 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
                                     stroke = "var(--border)";
                                 } else if (entry.is_fasting) {
                                     fill = FAST_COLORS[entry.fast_type] || 'var(--gold)';
-                                    if (dateRange < 180) {
+                                    if (showGoldBorders) {
                                         stroke = "var(--gold)";
                                     }
                                 }
@@ -732,7 +737,7 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
                         </Bar>
                     )}
                 </ComposedChart>
-            </ResponsiveContainer>
+            </ResponsiveContainer>}
 
             {metric.type === 'bar' && (
                 <div style={{
@@ -803,7 +808,7 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
                     textAlign: 'center',
                     marginTop: '0.75rem'
                 }}>
-                    Gold borders indicate fasting days · Data from Apple Health
+                    {showGoldBorders ? 'Gold borders' : 'Colours'} indicate fasting days · Data from Apple Health
                 </p>
             ) : (
                 <p style={{

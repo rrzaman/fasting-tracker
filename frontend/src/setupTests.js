@@ -13,13 +13,3 @@ afterEach(() => {
   // Restores any vi.spyOn / vi.fn that a test set up. vi.mock() is unaffected.
   vi.restoreAllMocks()
 })
-
-// FastingCalendar fetches Aladhan in a useEffect on mount. Without this stub
-// every test that renders the component would hit the real network. Tests
-// that need to assert on fetch behaviour can override this with vi.fn().
-global.fetch = vi.fn(() =>
-  Promise.resolve({
-    ok: true,
-    json: () => Promise.resolve({ data: [] }),
-  })
-)
