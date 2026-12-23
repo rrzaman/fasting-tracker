@@ -1,0 +1,39 @@
+{
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "permissions": {
+    "deny": [
+      "Bash(.*deploy*.sh*)",
+      "Bash(/*deploy*.sh*)",
+      "Bash(bash *deploy*.sh*)",
+      "Bash(sh *deploy*.sh*)",
+      "Bash(source *deploy*.sh*)",
+      "PowerShell(*deploy*.sh*)",
+      "Bash(*aws*lambda*invoke*)",
+      "PowerShell(*aws*lambda*invoke*)",
+      "Bash(*aws*sns*publish*)",
+      "PowerShell(*aws*sns*publish*)"
+    ],
+    "ask": [
+      "Bash(*terraform*apply*)",
+      "PowerShell(*terraform*apply*)",
+      "Bash(*terraform*destroy*)",
+      "PowerShell(*terraform*destroy*)",
+      "Bash(*update-health.sh*)",
+      "PowerShell(*update-health.sh*)",
+      "Bash(*upload_to_aws.py*)",
+      "PowerShell(*upload_to_aws.py*)",
+      "Bash(git commit *)",
+      "PowerShell(git commit *)",
+      "Bash(git push *)",
+      "PowerShell(git push *)"
+    ]
+  },
+  "enabledPlugins": {
+    "playwright@claude-plugins-official": true,
+    "context7@claude-plugins-official": true
+  }
+}
