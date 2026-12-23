@@ -5,6 +5,9 @@ updates:
     schedule:
       interval: monthly
     groups:
+      # These pin each other's exact version, so they only install as a set.
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
       npm-minor:
         update-types: [minor, patch]
 

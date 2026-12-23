@@ -2,17 +2,17 @@
 # To upgrade: bump a version here, run pytest + mypy, then deploy.
 
 # Runtime
-boto3==1.43.96
-pandas==3.0.5
+boto3==1.45.5
+pandas==3.1.2
 requests==2.34.2
 
 # Testing
-moto[dynamodb]==5.2.3
-pytest==9.1.1
+moto[dynamodb]==5.2.7
+pytest==9.2.0
 
 # Type checking
-mypy==2.3.1
-types-requests==2.33.0.20260906
+mypy==2.5.0
+types-requests==2.33.0.20261030
 
 # Dev tools
-isort==9.0.1
+isort==9.0.2
