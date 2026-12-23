@@ -1,3 +1,5 @@
+import { toHijri } from './lib/hijri'
+
 // Synthetic data for demo mode — not real health data.
 // Built around today so the demo never goes stale.
 
@@ -5,15 +7,6 @@ const DAY = 86400000
 const DAYS_BACK = 400
 const DAYS_FORWARD = 90   // same horizon as the live calendar
 const HEALTH_DAYS_AGO = 3 // newest health data, as if exported a few days ago
-
-const hijriFormat = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
-    month: 'numeric', day: 'numeric', timeZone: 'UTC',
-})
-
-function toHijri(date) {
-    const parts = Object.fromEntries(hijriFormat.formatToParts(date).map(p => [p.type, Number(p.value)]))
-    return { hijri_month: parts.month, hijri_day: parts.day }
-}
 
 // Mirrors classify_day() in ingestion/fetch_hijri_calendar.py.
 export function classifyDay(month, day, weekday) {
@@ -43,8 +36,11 @@ export function generateDemoData(now = new Date()) {
     for (let offset = -DAYS_BACK; offset <= DAYS_FORWARD; offset++) {
         const day = new Date(today + offset * DAY)
         const date = day.toISOString().slice(0, 10)
-        const hijri = toHijri(day)
-        const record = { date, ...hijri, ...classifyDay(hijri.hijri_month, hijri.hijri_day, day.getUTCDay()) }
+        const hijri = toHijri(date)
+        const record = {
+            date, hijri_month: hijri.month, hijri_day: hijri.day,
+            ...classifyDay(hijri.month, hijri.day, day.getUTCDay()),
+        }
         fastingMap[date] = record
 
         if (offset > -HEALTH_DAYS_AGO) continue
@@ -66,5 +62,3 @@ export function generateDemoData(now = new Date()) {
 
     return { fastingMap, healthArray }
 }
-
-export const { fastingMap: demoFastingData, healthArray: demoHealthData } = generateDemoData()

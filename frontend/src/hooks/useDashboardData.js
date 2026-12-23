@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchFastingData, fetchHealthData } from '../api';
 
 export function useDashboardData(isDemoMode = false, token = null) {
@@ -9,6 +9,12 @@ export function useDashboardData(isDemoMode = false, token = null) {
   const [fastingError, setFastingError] = useState(null);
   const [healthError, setHealthError] = useState(null);
 
+  // Sign-in renews the token every hour. Reading it from a ref means a renewal
+  // doesn't reload everything and flash the loading screen.
+  const tokenRef = useRef(token);
+  useEffect(() => { tokenRef.current = token; }, [token]);
+  const signedIn = Boolean(token);
+
   const reloadFasting = useCallback(async () => {
     try {
       setLoadingFasting(true);
@@ -16,7 +22,7 @@ export function useDashboardData(isDemoMode = false, token = null) {
 
       // Fetch 90 days forward as Hijri dates rely on moon sightings
       // and predicting further ahead leads to inaccuracies.
-      const fasting = await fetchFastingData(token, 365, 90);
+      const fasting = await fetchFastingData(tokenRef.current, 365, 90);
       const fastingMap = {};
       fasting.forEach(f => { fastingMap[f.date] = f; });
       setFastingData(fastingMap);
@@ -26,27 +32,27 @@ export function useDashboardData(isDemoMode = false, token = null) {
     } finally {
       setLoadingFasting(false);
     }
-  }, [token]);
+  }, []);
 
   const reloadHealth = useCallback(async () => {
     try {
       setLoadingHealth(true);
       setHealthError(null);
-      setHealthData(await fetchHealthData(token, 365));
+      setHealthData(await fetchHealthData(tokenRef.current, 365));
     } catch (err) {
       console.error('Failed to load health data:', err);
       setHealthError('Failed to load health data.');
     } finally {
       setLoadingHealth(false);
     }
-  }, [token]);
+  }, []);
 
   useEffect(() => {
-    if (isDemoMode || !token) return
+    if (isDemoMode || !signedIn) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- first load
     reloadFasting();
     reloadHealth();
-  }, [isDemoMode, token, reloadFasting, reloadHealth]);
+  }, [isDemoMode, signedIn, reloadFasting, reloadHealth]);
 
   return {
     fastingData, healthData, loadingFasting, loadingHealth,

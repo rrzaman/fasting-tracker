@@ -4,11 +4,18 @@ import json
 import os
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from functools import lru_cache
 
 import boto3
 
 OVERRIDES_TABLE = os.environ.get("OVERRIDES_TABLE", "fasting-overrides")
 FASTING_TABLE = os.environ.get("FASTING_TABLE",   "fasting-records")
+
+
+@lru_cache
+def get_dynamodb():
+    """Shared by every call: each new resource opens its own connection."""
+    return boto3.resource("dynamodb")
 
 
 def decimal_to_float(obj: object) -> float:
@@ -63,7 +70,7 @@ def handler(event: dict, context: object) -> dict:
         event.get("httpMethod") or
         event.get("requestContext", {}).get("http", {}).get("method", "GET")
     ).upper()
-    dynamodb = boto3.resource("dynamodb")
+    dynamodb = get_dynamodb()
     table = dynamodb.Table(OVERRIDES_TABLE)  # type: ignore
 
     if method == "GET":

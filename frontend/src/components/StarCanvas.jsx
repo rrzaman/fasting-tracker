@@ -22,8 +22,9 @@ export default function StarCanvas() {
 
     const handleMouseMove = (e) => {
       // Support for both mouse AND mobile touch screens
-      mouse.x = e.clientX || (e.touches && e.touches[0].clientX) || -1000
-      mouse.y = e.clientY || (e.touches && e.touches[0].clientY) || -1000
+      const point = e.touches?.[0] ?? e
+      mouse.x = point.clientX
+      mouse.y = point.clientY
 
       // Spawn only 1 particle per movement (down from 4), with an 80% chance
       if (Math.random() < 0.8) {
@@ -200,7 +201,7 @@ export default function StarCanvas() {
         const dy = mouse.y - s.y
         const dist = Math.sqrt(dx * dx + dy * dy)
 
-        if (dist < 120) {
+        if (dist > 0 && dist < 120) {  // 0 would divide by zero and lose the star for good
           const force = (120 - dist) / 120
           s.vx -= (dx / dist) * force * 0.6
           s.vy -= (dy / dist) * force * 0.6

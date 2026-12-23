@@ -270,3 +270,22 @@ class TestLocalToday:
 
         monkeypatch.setattr(mod, "datetime", FakeDateTime)
         assert str(mod.get_local_today()) == "2026-05-01"
+
+
+class TestCompression:
+    """Browsers that accept gzip get the same data, compressed."""
+
+    def test_gzips_only_when_accepted(self, health_table, frozen_today_get_health_data):
+        import base64
+        import gzip
+        from lambda_function.get_health_data import handler
+        health_table.put_item(Item={"date": "2026-04-15", "metric": "steps", "value": Decimal("72")})
+
+        plain = handler(_event(), None)
+        zipped = handler({**_event(), "headers": {"accept-encoding": "gzip, br"}}, None)
+
+        assert "isBase64Encoded" not in plain
+        assert zipped["headers"]["Content-Encoding"] == "gzip"
+        assert zipped["headers"]["Access-Control-Allow-Origin"] == "*"
+        assert gzip.decompress(base64.b64decode(zipped["body"])).decode() == plain["body"]
+        assert json.loads(plain["body"])["count"] == 1

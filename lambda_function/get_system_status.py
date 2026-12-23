@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import date, datetime
+from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 import boto3
@@ -14,6 +15,12 @@ RECIPIENTS_TABLE = os.environ.get(
     "RECIPIENTS_TABLE", "notification-recipients")
 REMINDER_LAMBDA = os.environ.get("REMINDER_LAMBDA", "fasting-tracker-reminder")
 LOG_GROUP = f"/aws/lambda/{REMINDER_LAMBDA}"
+
+
+@lru_cache
+def get_dynamodb():
+    """Shared by every call: each new resource opens its own connection."""
+    return boto3.resource("dynamodb")
 
 
 def cors_headers() -> dict[str, str]:
@@ -32,8 +39,7 @@ def respond(status_code: int, body: dict) -> dict:
 
 
 def get_recipients() -> list[dict]:
-    dynamodb = boto3.resource("dynamodb")
-    table = dynamodb.Table(RECIPIENTS_TABLE)  # type: ignore
+    table = get_dynamodb().Table(RECIPIENTS_TABLE)  # type: ignore
     try:
         response = table.scan()
         items = response.get("Items", [])
@@ -45,8 +51,7 @@ def get_recipients() -> list[dict]:
 
 def get_latest_date(table_name: str) -> str | None:
     """Returns most recent date string from a DynamoDB table."""
-    dynamodb = boto3.resource("dynamodb")
-    table = dynamodb.Table(table_name)  # type: ignore
+    table = get_dynamodb().Table(table_name)  # type: ignore
 
     response = table.scan(ProjectionExpression="#d",
                           ExpressionAttributeNames={"#d": "date"})
@@ -116,8 +121,7 @@ def get_last_reminder_run() -> dict:
 
 def get_last_sms_sent() -> str | None:
     """Returns the most recent date an SMS reminder was sent."""
-    dynamodb = boto3.resource("dynamodb")
-    table = dynamodb.Table(REMINDER_LOG_TABLE)  # type: ignore
+    table = get_dynamodb().Table(REMINDER_LOG_TABLE)  # type: ignore
 
     try:
         response = table.scan(
@@ -135,7 +139,6 @@ def get_last_sms_sent() -> str | None:
 
 def get_calendar_horizon() -> int | None:
     """Returns how many days ahead the fasting calendar extends."""
-    from datetime import date
     latest = get_latest_date(FASTING_TABLE)
     if not latest:
         return None
@@ -145,7 +148,6 @@ def get_calendar_horizon() -> int | None:
 
 def get_health_data_age() -> int | None:
     """Returns how many days since health data was last updated."""
-    from datetime import date
     latest = get_latest_date(HEALTH_TABLE)
     if not latest:
         return None

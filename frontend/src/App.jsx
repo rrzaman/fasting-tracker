@@ -11,11 +11,12 @@ import Settings from './components/Settings'
 import AuroraBackground from './components/AuroraBackground'
 import StarCanvas from './components/StarCanvas'
 import { cognitoConfig } from './cognitoConfig'
-import { demoFastingData, demoHealthData } from './demoData'
+import { generateDemoData } from './demoData'
 import { useDashboardData } from './hooks/useDashboardData'
 
-// Recharts is most of the bundle, so load it only when the tab opens.
-const HealthTrends = lazy(() => import('./components/HealthTrends'))
+// Recharts is most of the bundle, so it loads after the dashboard is on screen.
+const loadHealthTrends = () => import('./components/HealthTrends')
+const HealthTrends = lazy(loadHealthTrends)
 
 const TABS = ['calendar', 'health', 'settings']
 
@@ -36,10 +37,17 @@ function App() {
   const [activeTab, setActiveTab] = useState('calendar')
   const [focusDate, setFocusDate] = useState(null)
   const [overrides, setOverrides] = useState({})
+  const [overridesFailed, setOverridesFailed] = useState(false)
   const tabRefs = useRef([])
   const [indicator, setIndicator] = useState({ left: 0, width: 0, ready: false })
 
   const showDashboard = isDemoMode || (auth.isAuthenticated && !auth.isLoading)
+  const demo = useMemo(() => isDemoMode ? generateDemoData() : null, [isDemoMode])
+
+  // Fetch the charts early so the Health tab opens instantly.
+  useEffect(() => {
+    if (showDashboard) loadHealthTrends().catch(() => {})  // opening the tab reports a failure
+  }, [showDashboard])
 
   // showDashboard: the tabs don't exist until the login screen is gone.
   useLayoutEffect(() => {
@@ -61,19 +69,24 @@ function App() {
       const map = {}
       data.forEach(o => { map[o.date] = o.override_type === 'extra' })
       setOverrides(map)
-    }).catch(console.error)
+      setOverridesFailed(false)
+    }).catch(err => {
+      console.error('Failed to load overrides:', err)
+      setOverridesFailed(true)
+    })
   }, [isDemoMode, token])
 
   const effectiveFastingData = useMemo(() => {
-    const merged = { ...(isDemoMode ? demoFastingData : realData.fastingData) }
+    const merged = { ...(demo ? demo.fastingMap : realData.fastingData) }
     Object.entries(overrides).forEach(([date, isExtra]) => {
       if (isExtra) {
-        // Extra fast — add as extra fast type
+        // A fast kept on a scheduled day keeps its type; anything else is an extra.
+        const scheduled = merged[date]?.fast_type
         merged[date] = {
-          ...(merged[date] || {}),
+          ...merged[date],
           date,
           is_fasting: true,
-          fast_type: 'extra',
+          fast_type: scheduled && scheduled !== 'prohibited' ? scheduled : 'extra',
         }
       } else {
         // Skipped fast — mark as not fasting but keep the entry
@@ -83,7 +96,7 @@ function App() {
       }
     })
     return merged
-  }, [realData.fastingData, overrides, isDemoMode])
+  }, [realData.fastingData, overrides, demo])
 
   if (auth.isLoading) {
     return (
@@ -107,7 +120,7 @@ function App() {
 
   if (!auth.isAuthenticated && !isDemoMode) {
     return (
-      <div style={{
+      <div role="main" style={{
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -123,6 +136,11 @@ function App() {
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
           Personal health & Islamic fasting tracker
         </p>
+        {auth.error && (
+          <p role="alert" style={{ color: '#f87171', fontSize: '0.9rem' }}>
+            Sign-in didn't work. Please try again.
+          </p>
+        )}
         <div style={{ display: 'flex', gap: '1rem' }}>
           <button
             onClick={() => auth.signinRedirect()}
@@ -161,7 +179,7 @@ function App() {
     )
   }
 
-  const healthData = isDemoMode ? demoHealthData : realData.healthData
+  const healthData = demo ? demo.healthArray : realData.healthData
   const loadingFasting = isDemoMode ? false : realData.loadingFasting
   const loadingHealth = isDemoMode ? false : realData.loadingHealth
   const fastingError = isDemoMode ? null : realData.fastingError
@@ -275,14 +293,18 @@ function App() {
               {activeTab === 'settings' && (
                 <ErrorBoundary tabName="settings">
                   <div key="settings" className="tab-content">
+                    <h2 style={{ marginBottom: '1.5rem' }}>Settings</h2>
                     <Settings
                       healthData={healthData}
+                      loadingHealth={loadingHealth}
+                      healthFailed={Boolean(realData.healthError)}
                       fastingData={effectiveFastingData}
                       isDemoMode={isDemoMode}
                       token={token}
                       overrides={overrides}
+                      overridesFailed={overridesFailed}
                       onOverridesChange={setOverrides}
-                      onOverrideRemoved={realData.reloadFasting}
+                      onScheduleChanged={realData.reloadFasting}
                       // Cognito's logout endpoint needs these two and ignores the standard OIDC names.
                       onSignOut={() => auth.signoutRedirect({
                         extraQueryParams: {

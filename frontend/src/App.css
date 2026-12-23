@@ -9,7 +9,6 @@
   --emerald:       #52d494;
   --emerald-light: #74e8ad;
   --emerald-muted: #256b48;
-  --text-secondary:#6dd494;
 
   /* Sharp warm gold */
   --gold:          #f0c040;
@@ -21,11 +20,7 @@
   --text-hijri:     #9abfa6;
   --text-muted:     #86b596;
 
-  /* Fast type colours */
-  --ramadan:       #a78bfa;
-  --sunnah:        #3b82f6;
-  --ayyam:         #e2e8f0;
-  --special:       #14b8a6;
+  /* Errors and prohibited days */
   --prohibited:    #ef4444;
 
   /* Typography */

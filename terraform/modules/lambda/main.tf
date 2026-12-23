@@ -25,13 +25,14 @@ resource "aws_lambda_function" "reminder" {
 }
 
 # API Lambda functions — lightweight, no dependencies
+# CPU scales with memory: at 128 MB these took 3-5 s to answer a cold request.
 resource "aws_lambda_function" "get_health" {
   function_name = "${var.project_name}-get-health"
   role          = aws_iam_role.lambda_role.arn
   handler       = "lambda_function.handler"
   runtime       = "python3.13"
   timeout       = 30
-  memory_size   = 128
+  memory_size   = 1024
 
   s3_bucket = var.s3_bucket
   s3_key    = "lambda/fasting-tracker-get-health.zip"
@@ -53,7 +54,7 @@ resource "aws_lambda_function" "get_fasting" {
   handler       = "lambda_function.handler"
   runtime       = "python3.13"
   timeout       = 30
-  memory_size   = 128
+  memory_size   = 1024
 
   s3_bucket = var.s3_bucket
   s3_key    = "lambda/fasting-tracker-get-fasting.zip"
@@ -76,7 +77,7 @@ resource "aws_lambda_function" "manage_overrides" {
   handler       = "lambda_function.handler"
   runtime       = "python3.13"
   timeout       = 30
-  memory_size   = 128
+  memory_size   = 1024
 
   s3_bucket = var.s3_bucket
   s3_key    = "lambda/fasting-tracker-manage-overrides.zip"
@@ -99,7 +100,7 @@ resource "aws_lambda_function" "get_status" {
   handler       = "lambda_function.handler"
   runtime       = "python3.13"
   timeout       = 30
-  memory_size   = 128
+  memory_size   = 1024
 
   s3_bucket = var.s3_bucket
   s3_key    = "lambda/fasting-tracker-get-status.zip"

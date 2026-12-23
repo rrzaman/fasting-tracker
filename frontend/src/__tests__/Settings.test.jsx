@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 import Settings from '../components/Settings'
 import * as api from '../api'
@@ -59,16 +59,39 @@ describe('Settings', () => {
 
   it('refetches the calendar after an override is removed', async () => {
     vi.mocked(api.deleteOverride).mockResolvedValue({})
-    const onOverrideRemoved = vi.fn()
+    const onScheduleChanged = vi.fn()
     const date = new Date().toISOString().slice(0, 10)
-    render(<Settings {...props} overrides={{ [date]: true }} onOverrideRemoved={onOverrideRemoved} />)
+    render(<Settings {...props} overrides={{ [date]: true }} onScheduleChanged={onScheduleChanged} />)
     fireEvent.click(screen.getByRole('button', { name: `Remove override for ${date}` }))
-    await waitFor(() => expect(onOverrideRemoved).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(onScheduleChanged).toHaveBeenCalledTimes(1))
+  })
+
+  it('survives a recipient with no name', async () => {
+    vi.mocked(api.fetchSystemStatus).mockResolvedValue({ recipients: [{ name: null, lang: 'en' }] })
+    render(<Settings {...props} />)
+    expect(await screen.findByText('Unnamed')).toBeInTheDocument()
+  })
+
+  it("only offers to mark a fast skipped when one was scheduled", () => {
+    const today = new Date().toISOString().slice(0, 10)
+    const show = fast_type => render(
+      <Settings {...props} overrides={{ [today]: true }} fastingData={{ [today]: { fast_type, is_fasting: true } }} />)
+
+    show('extra')
+    expect(screen.queryByRole('button', { name: /to skipped/ })).toBeNull()
+    cleanup()
+    show('ramadan')
+    expect(screen.getByRole('button', { name: `Change ${today} to skipped` })).toBeInTheDocument()
+  })
+
+  it("does not claim there is no data while it is loading or failed", () => {
+    render(<Settings {...props} loadingHealth={true} />)
+    expect(screen.queryByText('No health data uploaded yet.')).toBeNull()
   })
 
   it('makes no API calls in demo mode', async () => {
     render(<Settings {...props} isDemoMode={true} token={null} />)
-    await waitFor(() => expect(screen.getByText('Simrah')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Maryam')).toBeInTheDocument())
     expect(api.fetchSystemStatus).not.toHaveBeenCalled()
   })
 })

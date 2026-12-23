@@ -40,6 +40,7 @@
 ## Planned — Near Term
 
 - Custom Cognito login page
+- Rewrite the Apple Health export parser in Rust. Runs on the laptop only; its output must match the Python version's CSV
 - Visual redesign (phone layout works; the look is due an overhaul)
 - Deeper health analytics — HRV, sleep stage breakdown, fasting hours (Fajr to Maghrib)
 - Expanded frontend test coverage (Settings tab, calendar interaction, override flows)

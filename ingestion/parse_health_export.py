@@ -165,6 +165,8 @@ def summarize_by_day(df: pd.DataFrame) -> pd.DataFrame:
 
 if __name__ == "__main__":  # pragma: no cover
     raw_df = parse_health_export(EXPORT_PATH)
+    if raw_df.empty:
+        raise SystemExit(f"No health records found in {EXPORT_PATH}. Is it the right file?")
     day_df = summarize_by_day(raw_df)
 
     print("\nSample output (latest 10 rows):")

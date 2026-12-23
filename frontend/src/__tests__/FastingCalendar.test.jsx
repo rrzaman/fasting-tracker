@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import FastingCalendar from '../components/FastingCalendar'
@@ -8,19 +8,11 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ]
 
-// FastingCalendar fires a fetch + setState in useEffect on mount. Wrap
-// each render in act(async) so React flushes those updates before the test.
-async function renderCalendar(props) {
-  let result
-  await act(async () => {
-    result = render(<FastingCalendar {...props} />)
-  })
-  return result
-}
+const renderCalendar = props => render(<FastingCalendar {...props} />)
 
 describe('FastingCalendar', () => {
-  it('renders the loading skeleton when loading is true', async () => {
-    const { container } = await renderCalendar({
+  it('renders the loading skeleton when loading is true', () => {
+    const { container } = renderCalendar({
       fastingData: {},
       healthDates: new Set(),
       loading: true,
@@ -31,8 +23,8 @@ describe('FastingCalendar', () => {
     expect(container.querySelector('.skeleton-root')).not.toBeNull()
   })
 
-  it('renders the current month name and year in the header', async () => {
-    await renderCalendar({
+  it('renders the current month name and year in the header', () => {
+    renderCalendar({
       fastingData: {},
       healthDates: new Set(),
       loading: false,
@@ -52,7 +44,7 @@ describe('FastingCalendar', () => {
     const now = new Date()
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-10`
     const onDateClick = vi.fn()
-    await renderCalendar({
+    renderCalendar({
       fastingData: { [date]: { date, is_fasting: false, skipped: true, fast_type: 'weekly_sunnah' } },
       healthDates: new Set([date]),
       loading: false,
