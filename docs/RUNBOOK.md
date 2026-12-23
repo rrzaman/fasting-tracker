@@ -26,7 +26,8 @@ Uploads overwrite rows but never delete them. Rows that disappear from the expor
 
 ## When something breaks
 
-- **Alarm email about the reminder:** read the latest log stream in `/aws/lambda/fasting-tracker-reminder`. Lines starting `ERROR: SMS to` mean one number failed; the others still got the text.
+- **`reminder-errors` or `reminder-delivery-failures` alarm:** read the latest log stream in `/aws/lambda/fasting-tracker-reminder`. Lines starting `ERROR: SMS to` mean one number failed; the others still got the text.
+- **`reminder-missed` alarm:** the Lambda has not run for over a day. Check that the `fasting-tracker-daily` rule in EventBridge is enabled.
 - **System Status shows calendar horizon under 60 days:** the reminder extends it each night. If it stays low, look for Aladhan API errors in the same logs.
 - **Health data age over 14 days:** you get an SMS nag. Refresh the data (above).
 - **Dashboard says "Failed to load…":** open the browser console. `API error: 401` means the login expired: sign out and back in. A 5xx means a Lambda failed: check its log group.

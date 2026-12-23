@@ -4,5 +4,6 @@ export const cognitoConfig = {
     redirect_uri: window.location.origin,
     response_type: "code",
     scope: "openid email profile",
-    post_logout_redirect_uri: window.location.origin,
+    // Drop ?code&state after sign-in: on reload the used code fails and shows the login page.
+    onSigninCallback: () => window.history.replaceState({}, '', window.location.pathname),
 }

@@ -8,12 +8,13 @@ export default function StarCanvas() {
     const ctx = canvas.getContext('2d')
     let animationId
 
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
     const resize = () => {
       canvas.width = window.innerWidth
       canvas.height = window.innerHeight
+      if (reducedMotion) draw()  // resizing clears the canvas and nothing else redraws it
     }
-    resize()
-    window.addEventListener('resize', resize)
 
     // MOUSE TRACKING
     const mouse = { x: -1000, y: -1000 }
@@ -38,34 +39,38 @@ export default function StarCanvas() {
       }
     }
 
-    window.addEventListener('mousemove', handleMouseMove)
-    window.addEventListener('touchmove', handleMouseMove) // Added touch support
+    if (!reducedMotion) {
+      window.addEventListener('mousemove', handleMouseMove)
+      window.addEventListener('touchmove', handleMouseMove) // Added touch support
+    }
+
+    // One star drawn once and stamped each frame: building 150 gradients per
+    // frame kept the main thread busy on an idle page.
+    const SPRITE_R = 24
+    const sprite = document.createElement('canvas')
+    sprite.width = sprite.height = SPRITE_R * 2
+    const sctx = sprite.getContext('2d')
+    sctx.translate(SPRITE_R, SPRITE_R)
+    const grad = sctx.createRadialGradient(0, 0, 0, 0, 0, SPRITE_R)
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1)')
+    grad.addColorStop(0.4, 'rgba(255, 255, 255, 0.6)')
+    grad.addColorStop(1, 'transparent')
+    sctx.fillStyle = grad
+    sctx.moveTo(0, -SPRITE_R)
+    sctx.quadraticCurveTo(0, 0, SPRITE_R * 0.45, 0)
+    sctx.quadraticCurveTo(0, 0, 0, SPRITE_R)
+    sctx.quadraticCurveTo(0, 0, -SPRITE_R * 0.45, 0)
+    sctx.quadraticCurveTo(0, 0, 0, -SPRITE_R)
+    sctx.fill()
+    sctx.beginPath()
+    sctx.arc(0, 0, SPRITE_R * 0.25, 0, Math.PI * 2)
+    sctx.fillStyle = 'white'
+    sctx.fill()
 
     const drawCrossStar = (x, y, r, opacity) => {
-      ctx.save()
-      ctx.beginPath()
-      ctx.translate(x, y)
-
-      ctx.moveTo(0, -r)
-      ctx.quadraticCurveTo(0, 0, r * 0.45, 0)
-      ctx.quadraticCurveTo(0, 0, 0, r)
-      ctx.quadraticCurveTo(0, 0, -r * 0.45, 0)
-      ctx.quadraticCurveTo(0, 0, 0, -r)
-
-      const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, r)
-      grad.addColorStop(0, `rgba(255, 255, 255, ${opacity})`)
-      grad.addColorStop(0.4, `rgba(255, 255, 255, ${opacity * 0.6})`)
-      grad.addColorStop(1, 'transparent')
-
-      ctx.fillStyle = grad
-      ctx.fill()
-
-      ctx.beginPath()
-      ctx.arc(0, 0, r * 0.25, 0, Math.PI * 2)
-      ctx.fillStyle = `rgba(255, 255, 255, ${opacity})`
-      ctx.fill()
-
-      ctx.restore()
+      ctx.globalAlpha = Math.min(1, opacity)
+      ctx.drawImage(sprite, x - r, y - r, r * 2, r * 2)
+      ctx.globalAlpha = 1
     }
 
     const isLowPower = navigator.hardwareConcurrency <= 4
@@ -264,10 +269,12 @@ export default function StarCanvas() {
         s.draw(ctx)
       })
 
-      animationId = requestAnimationFrame(draw)
+      if (!reducedMotion) animationId = requestAnimationFrame(draw)
     }
 
-    draw()
+    resize()
+    window.addEventListener('resize', resize)
+    if (!reducedMotion) draw()
 
     return () => {
       cancelAnimationFrame(animationId)

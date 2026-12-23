@@ -104,7 +104,7 @@ function InsightsPanel({ insights, ramadan, metric }) {
             : slope < 0 ? `Trending down ${Math.abs(slope * 7).toFixed(2)} ${metric.unit}/week`
                 : `Trending up ${(slope * 7).toFixed(2)} ${metric.unit}/week`
 
-    const slopeColor = !slope ? neutralColor
+    const slopeColor = !slope || Math.abs(slope) < 0.01 ? neutralColor
         : (isLowerBetter ? slope < 0 : slope > 0) ? goodColor : badColor
 
     return (
@@ -116,6 +116,7 @@ function InsightsPanel({ insights, ramadan, metric }) {
             overflow: 'hidden',
         }}>
             <button
+                aria-expanded={expanded}
                 onClick={() => setExpanded(e => !e)}
                 style={{
                     alignItems: 'center',
@@ -245,7 +246,7 @@ function MonthlyDiffChart({ monthly, metric, isLowerBetter }) {
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
                     <XAxis dataKey="label" tick={{ fill: 'var(--text-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
                     {/* Symmetric around 0, so bars read up = higher, down = lower */}
-                    <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 10 }} axisLine={false} tickLine={false} width={35}
+                    <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 10 }} axisLine={false} tickLine={false} width={45}
                         domain={([lo, hi]) => { const m = Math.max(Math.abs(lo), Math.abs(hi), 0.5); return [-m, m] }}
                         tickFormatter={v => +v.toFixed(1)} />
                     <ReferenceLine y={0} stroke="var(--border)" />
@@ -312,9 +313,10 @@ function CountUp({ value }) {
         const from = fromRef.current
         const decimals = String(value).includes('.') ? String(value).split('.')[1].length : 0
         const start = performance.now()
+        const duration = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 1 : 600
 
         const tick = (now) => {
-            const t = Math.min((now - start) / 600, 1)
+            const t = Math.min((now - start) / duration, 1)
             const eased = -(Math.cos(Math.PI * t) - 1) / 2  // sine ease-in-out
             const current = from + (target - from) * eased
             fromRef.current = current
@@ -423,6 +425,7 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
                 {METRICS.map(m => (
                     <button
                         key={m.key}
+                        aria-pressed={activeMetric === m.key}
                         onClick={() => setActiveMetric(m.key)}
                         style={{
                             background: activeMetric === m.key ? `${m.color}22` : 'transparent',
@@ -479,7 +482,7 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
 
             <InsightsPanel insights={insights} ramadan={ramadan} metric={metric} />
 
-            <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', justifyContent: 'flex-end', alignItems: 'center' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem', justifyContent: 'flex-end', alignItems: 'center' }}>
                 {focusDate && (
                     <div style={{ marginRight: 'auto', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                         <span style={{ color: 'var(--gold)', fontSize: '0.85rem', fontWeight: 500 }}>
@@ -522,6 +525,7 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
                 {!focusDate && [30, 90, 180, 365].map(d => (
                     <button
                         key={d}
+                        aria-pressed={dateRange === d}
                         onClick={() => handleDateRange(d)}
                         style={{
                             background: dateRange === d ? 'rgba(240,192,64,0.1)' : 'transparent',
@@ -596,20 +600,20 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
                         tick={{ fill: 'var(--text-muted)', fontSize: 10 }}
                         axisLine={{ stroke: 'var(--border)' }}
                         tickLine={false}
-                        interval={
-                            aggregated && dateRange >= 180
-                                ? Math.floor(chartData.length / 15)
-                                : dateRange === 30 ? 1
-                                    : dateRange === 90 ? 6
-                                        : dateRange === 180 ? 13
-                                            : 30
-                        }
+                        interval="preserveStart"
+                        minTickGap={24}
                     />
                     <YAxis
                         tick={{ fill: 'var(--text-muted)', fontSize: 10 }}
                         axisLine={false}
                         tickLine={false}
-                        width={35}
+                        width={45}
+                        // Heart rate moves by a few bpm: a zero baseline would flatten it.
+                        // Bars keep zero, since their length is the value.
+                        domain={metric.type === 'line'
+                            ? [min => Math.floor(min - 2), max => Math.ceil(max + 2)]
+                            : undefined}
+                        allowDecimals={false}
                     />
 
                     {focusDate && (
@@ -646,7 +650,6 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
                             type="monotone"
                             dataKey={activeMetric}
                             stroke={metric.color}
-                            isAnimationActive={true}
                             animationDuration={400}
                             strokeWidth={1.5}
                             dot={(props) => {
@@ -702,7 +705,6 @@ export default function HealthTrends({ healthData: rawHealthData, fastingData, l
                         <Bar
                             dataKey={activeMetric}
                             radius={[2, 2, 0, 0]}
-                            isAnimationActive={true}
                             animationDuration={400}
                         >
                             {chartData.map((entry, index) => {

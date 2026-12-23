@@ -21,6 +21,8 @@ SLEEP_TYPES = {
     "HKCategoryValueSleepAnalysisAsleepREM":   "sleep_rem",
     "HKCategoryValueSleepAnalysisAsleepCore":  "sleep_core",
     "HKCategoryValueSleepAnalysisAsleepDeep":  "sleep_deep",
+    # Sleep the Watch recorded but couldn't stage. It never overlaps the stages above.
+    "HKCategoryValueSleepAnalysisAsleepUnspecified": "sleep_unspecified",
 }
 
 

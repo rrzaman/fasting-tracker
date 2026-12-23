@@ -200,5 +200,5 @@ Special cases:
 
 See ROADMAP.md for full list. Near-term:
 
-- Mobile responsive design
+- Visual redesign
 - Deeper health analytics

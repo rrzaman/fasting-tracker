@@ -103,7 +103,7 @@ def handler(event: dict, context: object) -> dict:
             elif override["override_type"] == "extra":
                 fasting_by_date[override_date]["is_fasting"] = True
                 fasting_by_date[override_date]["override"] = "extra"
-        else:
+        elif override["override_type"] == "extra":
             # New record — extra fast on non-scheduled day
             fasting_by_date[override_date] = {
                 "date":       override_date,

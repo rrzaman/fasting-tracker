@@ -3,7 +3,7 @@
 ![CI](https://github.com/rrzaman/fasting-tracker/actions/workflows/test.yaml/badge.svg)
 ![Deploy](https://img.shields.io/badge/Deploy-Live-brightgreen?style=flat)
 ![License](https://img.shields.io/badge/License-MIT-green?style=flat)
-![Tests](https://img.shields.io/badge/tests-266_backend_%2B_31_frontend-brightgreen?style=flat&logo=pytest)
+![Tests](https://img.shields.io/badge/tests-294_backend_%2B_52_frontend-brightgreen?style=flat&logo=pytest)
 
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=flat&logo=python&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat&logo=react&logoColor=black)
@@ -45,7 +45,7 @@ This problem cannot be addressed by a typical calendar app due to the dynamic na
 - **Health Trend Dashboard** — React SPA with interactive charts, each fast compared with its neighbouring non-fasting days (paired t-test, effect size, month-by-month chart), a separate Ramadan comparison, linear regression trend detection, and fasting type colour coding across configurable date ranges. Results are exploratory and based on personal Apple Health data — not intended for medical diagnosis or clinical generalization.
 - **Automated SMS Reminders** — Daily Lambda sends multilingual reminders (English + Bengali) via SNS with idempotent deduplication, Eid greetings, and recipients managed live from DynamoDB.
 - **Fasting Overrides** — Mark extra or skipped fasts via the dashboard, persisted to DynamoDB and immediately reflected in both the calendar and health trends.
-- **Infrastructure as Code** — All AWS resources defined in Terraform across seven reusable modules, reproducible with a single `terraform apply`. Protected by Cognito JWT authorization and least-privilege IAM policies.
+- **Infrastructure as Code** — All AWS resources defined in Terraform across seven modules. Protected by Cognito JWT authorization and least-privilege IAM policies.
 - **Operational Observability** — CloudWatch metric alarms on all five Lambda functions and DynamoDB throttling, system status panel with live log integration, and email alerting via SNS.
 
 ## Architecture
@@ -86,7 +86,7 @@ A React single-page application (SPA) served over HTTPS via AWS CloudFront, prot
 
 **Layer 6 — Infrastructure as Code** _(Terraform)_
 
-All AWS resources defined across seven Terraform modules (storage, lambda, api, notifications, auth, frontend, monitoring). Reproducible with `terraform apply`. Deploy scripts handle code packaging and S3/CloudFront updates separately from infrastructure changes.
+All AWS resources defined across seven Terraform modules (storage, lambda, api, notifications, auth, frontend, monitoring). Deploy scripts handle code packaging and S3/CloudFront updates separately from infrastructure changes.
 
 See [`adr/`](./adr) for the architectural decisions behind each major design choice.
 
@@ -180,7 +180,7 @@ Multi-user support would require PIPEDA compliance review for Canadian users, pe
 | Category            | Technology                              | Purpose                                                           |
 | ------------------- | --------------------------------------- | ----------------------------------------------------------------- |
 | **Languages**       | Python 3.13, JavaScript                 | Backend ingestion and Lambda functions, React frontend            |
-| **Cloud Compute**   | AWS Lambda + EventBridge                | Five serverless API endpoints + daily reminder automation         |
+| **Cloud Compute**   | AWS Lambda + EventBridge                | Four API functions + daily reminder automation                    |
 | **Cloud Storage**   | AWS DynamoDB + S3                       | Health records, fasting calendar, overrides; deployment artifacts |
 | **Notifications**   | AWS SNS                                 | Multilingual SMS reminders                                        |
 | **Auth & Security** | AWS Cognito + API Gateway               | JWT authorization, HTTPS, least-privilege IAM                     |
@@ -204,7 +204,7 @@ fasting-tracker/
 │   │   ├── __tests__/          # Vitest + Testing Library frontend tests
 │   │   └── setupTests.js       # Shared test setup (jest-dom matchers, fetch stub, cleanup)
 │   └── vitest.config.js        # Vitest configuration (jsdom env, JSX transform)
-├── tests/                      # 266 backend pytest tests — unit and moto AWS integration
+├── tests/                      # 294 backend pytest tests — unit and moto AWS integration
 ├── terraform/
 │   ├── environments/prod/      # Production Terraform entry point
 │   └── modules/                # Seven modules: storage, lambda, api, auth, frontend, notifications, monitoring
@@ -221,7 +221,7 @@ fasting-tracker/
 ### Prerequisites
 
 - Python 3.13
-- Node.js 18+
+- Node.js 26 (what CI uses; Vite needs at least 20.19)
 - Git
 - Terraform 1.16+
 - AWS CLI v2, configured with appropriate IAM permissions
@@ -340,12 +340,11 @@ Apple Health does not provide a public API, so data must be exported manually ev
    ```bash
    ./update-health.sh
    ```
-   This parses the export, builds `data/fasting_calendar.csv` if it is missing,
-   and uploads both CSVs. To run the steps by hand instead:
+   This parses the export and uploads the health data. The fasting calendar is left
+   alone because the Lambda keeps it current. To run the steps by hand instead:
    ```bash
    python ingestion/parse_health_export.py
-   python ingestion/fetch_hijri_calendar.py  # only if data/fasting_calendar.csv is absent
-   python ingestion/upload_to_aws.py
+   python ingestion/upload_to_aws.py --health-only
    ```
 
 ### Adding or removing notification recipients
@@ -367,7 +366,7 @@ See [`adr/`](./adr) for detailed design decisions.
 
 ## Testing
 
-The project includes 266 backend tests and 31 frontend tests, all running on every push via GitHub Actions.
+The project includes 294 backend tests and 52 frontend tests, all running on every push via GitHub Actions.
 
 **Backend (Python)**
 
@@ -396,7 +395,7 @@ npm run test:run -- --coverage   # with coverage report
 
 ## Security and Privacy
 
-Health data (heart rate, sleep, steps, calories) is stored privately in AWS DynamoDB and never committed to version control. The dashboard requires Cognito authentication — only authorized users can access personal data. AWS credentials are stored in environment variables, never in source code.
+Health data (heart rate, sleep, steps, calories) is stored privately in AWS DynamoDB and never committed to version control. The dashboard requires Cognito authentication — only authorized users can access personal data. AWS credentials stay in `~/.aws/credentials`, never in source code.
 See [`SECURITY.md`](./SECURITY.md) for full details.
 
 ## Roadmap
@@ -407,7 +406,7 @@ See [`SECURITY.md`](./SECURITY.md) for full details.
 - ✅ **May 2026:** JWT authorization, IAM least-privilege, moto integration tests, statistical health analysis, recipients from DynamoDB, visual enhancements
 - ✅ **May 2026:** React error boundary, basic frontend tests with Vitest + Testing Library
 - ✅ **September 2026:** Terraform state moved to a versioned S3 backend with state locking; fixes for setting up on a fresh machine
-- **Planned:** Mobile responsive design, deeper health analytics (HRV, sleep stages), automated Apple Health ingestion
+- **Planned:** Visual redesign, deeper health analytics (HRV, sleep stages), automated Apple Health ingestion
 - **Long-Term:** Multi-user support, custom domain, Aurora Serverless for health analytics
 
 ## License

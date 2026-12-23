@@ -37,7 +37,7 @@ def fetch_hijri_month(month: int, year: int) -> list[dict]:
     """Fetches Hijri calendar data for a specific Gregorian month and year using the Aladhan API."""
 
     url = f"{API_BASE_URL}/{month}/{year}"
-    response = requests.get(url)
+    response = requests.get(url, timeout=10)
     response.raise_for_status()
     return response.json()["data"]
 
