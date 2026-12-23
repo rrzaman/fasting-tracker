@@ -27,5 +27,5 @@ This project processes personal health data from Apple HealthKit including resti
 ## Reporting a Vulnerability
 
 This is a personal project. Please report security issues privately through
-[GitHub](https://github.com/rrzaman/fasting-tracker/security/advisories/new) or
-rayyan.rz5@gmail.com, not in a public issue.
+[GitHub](https://github.com/rrzaman/fasting-tracker/security/advisories/new),
+not in a public issue.
